@@ -240,3 +240,62 @@ fn boundary_day_off_and_manual_override() -> Result<()> {
     assert!(go(&mut c, add, at(5)).is_err());
     Ok(())
 }
+
+#[test]
+fn timer_toasts_follow_commits() -> Result<()> {
+    let mut c = mem();
+    task(&mut c, "a")?;
+    task(&mut c, "b")?;
+    let t = now();
+    let mut run =
+        |action: V, ms: i64, op: &str| -> Result<Vec<(&'static str, String, &'static str)>> {
+            let r = Request {
+                op: op.into(),
+                rev: revision(&c)?,
+                action: serde_json::from_value(action)?,
+            };
+            let (_, alerts) = alerts::apply_with_alerts(&mut c, r, t + ms)?;
+            Ok(alerts
+                .into_iter()
+                .map(|a| (a.title, a.task, a.sound))
+                .collect())
+        };
+    let tick = json!({"type":"tick"});
+    let finish = json!({"type":"control","op":"finish","id":"a"});
+    let bounded =
+        |mode: &str| json!({"type":"timer","id":"a","minutes":1,"parallel":false,"mode":mode});
+    assert_eq!(
+        run(start("a", false), 0, "start")?,
+        vec![("Timer started", "a".to_string(), "Default")]
+    );
+    assert!(run(start("a", false), 1, "start")?.is_empty());
+    assert!(run(start("a", false), 2, "bad").is_err());
+    let switch = run(start("b", false), 3, "switch")?;
+    assert_eq!(switch.len(), 1);
+    assert_eq!(switch[0].1, "b");
+    assert_eq!(run(start("a", true), 4, "resume")?[0].0, "Timer resumed");
+    assert_eq!(run(finish.clone(), 5, "manual")?[0].2, "Reminder");
+    assert_eq!(
+        run(json!({"type":"finish","id":"b"}), 6, "done")?[0].0,
+        "Timer finished"
+    );
+    run(bounded("countdown"), 10, "count")?;
+    assert!(run(tick.clone(), 60009, "early")?.is_empty());
+    assert_eq!(
+        run(tick.clone(), 60010, "expiry")?[0].0,
+        "Countdown finished"
+    );
+    assert!(run(tick.clone(), 60011, "again")?.is_empty());
+    assert!(run(finish.clone(), 60012, "ack")?.is_empty());
+    run(bounded("pomodoro"), 60013, "pom")?;
+    assert_eq!(run(tick.clone(), 120013, "focus")?[0].2, "Reminder");
+    assert_eq!(run(tick, 420013, "break")?[0].0, "Pomodoro break finished");
+    assert!(run(finish, 420014, "ack2")?.is_empty());
+    run(
+        json!({"type":"put","key":"prefs:general","value":{"notifications":false}}),
+        420015,
+        "mute",
+    )?;
+    assert!(run(start("a", false), 420016, "quiet")?.is_empty());
+    Ok(())
+}

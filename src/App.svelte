@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Startup from "./Startup.svelte";
   import { onMount, tick } from "svelte";
   import {
     Inbox,
@@ -942,6 +943,7 @@
           {/each}
         {:else if page === "Settings"}
           <h2>This computer</h2>
+          <Startup />
           <div class="inline wrap">
             <button onclick={() => edit("prefs", { id: "general", ...prefs })}>
               Timers, reminders & keys

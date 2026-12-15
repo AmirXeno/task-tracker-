@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Detect and manage the existing Windows Startup shortcut from Settings.
+- Send audible Windows timer alerts after successful state changes, including widget actions.
+
 ## QuestHUD Next 0.1.0 — Windows pilot
 
 - Introduce the offline Rust, Tauri and Svelte application with its own local SQLite profile.

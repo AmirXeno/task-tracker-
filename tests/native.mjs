@@ -1,6 +1,6 @@
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { createServer } from "node:net";
@@ -13,7 +13,7 @@ for (const restart of [false, true]) {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const port = server.address().port;
   server.close();
-  const child = spawn(resolve("src-tauri/target/debug/questhud-next.exe"), [], {
+  const child = spawn(resolve(process.env.CARGO_TARGET_DIR || "src-tauri/target","debug/questhud-next.exe"), [], {
     windowsHide: true,
     env: {
       ...process.env,
@@ -172,6 +172,18 @@ for (const restart of [false, true]) {
       "Persian draft سلام",
     );
     await nav("Settings");
+    const startup = p.getByRole("switch", { name: "Start with Windows" });
+    await p.getByText("Off", {exact:true}).waitFor();
+    await startup.click();
+    await p.getByText("On · Opens at sign-in").waitFor();
+    await nav("Today");
+    await nav("Settings");
+    await p.getByText("On · Opens at sign-in").waitFor();
+    assert.deepEqual(readdirSync(resolve(dir,"startup")),["QuestHUD Next.lnk"]);
+    await startup.click();
+    await p.getByText("Off", {exact:true}).waitFor();
+    assert.deepEqual(readdirSync(resolve(dir,"startup")),[]);
+    console.log("Startup switch persisted, then removed one isolated shortcut");
     await p.getByText("Create backup", { exact: true }).click();
     await p.locator(".toast").filter({ hasText: ".sqlite" }).waitFor();
     await nav("Today");

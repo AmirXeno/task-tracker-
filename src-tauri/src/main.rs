@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod alerts;
 mod cloud;
 mod domain;
 mod migrate;
+mod startup;
 mod store;
 use anyhow::{ensure, Context, Result};
 use rusqlite::Connection;
@@ -42,10 +44,11 @@ fn load(state: State<Db>) -> Result<Update, String> {
 }
 #[tauri::command]
 fn dispatch(state: State<Db>, app: AppHandle, request: Request) -> Result<Update, String> {
-    let u = db(&state)
-        .and_then(|mut c| apply(&mut c, request, now()))
+    let (u, alerts) = db(&state)
+        .and_then(|mut c| alerts::apply_with_alerts(&mut c, request, now()))
         .map_err(|e| e.to_string())?;
     broadcast(&app, &u);
+    alerts::notify(&app, alerts);
     Ok(u)
 }
 #[tauri::command]
@@ -172,7 +175,7 @@ fn maintenance(app: &AppHandle, last: &mut String) -> Result<()> {
     let at = now();
     if !minute_changed&&!c.query_row("SELECT EXISTS(SELECT 1 FROM records WHERE k LIKE 'timer:%' AND json_extract(body,'$.status') IN ('running','break') AND json_extract(body,'$.until') BETWEEN 1 AND ?)",[at],|r|r.get::<_,bool>(0))?{return Ok(())}
     let rev = revision(c)?;
-    let u = apply(
+    let (u, alerts) = alerts::apply_with_alerts(
         c,
         Request {
             op: uid(),
@@ -182,6 +185,7 @@ fn maintenance(app: &AppHandle, last: &mut String) -> Result<()> {
         at,
     )?;
     broadcast(app, &u);
+    alerts::notify(app, alerts);
     let e = Edit {
         c,
         rows: Rows::new(),
@@ -198,15 +202,6 @@ fn maintenance(app: &AppHandle, last: &mut String) -> Result<()> {
                 .show();
         }
     };
-    for (k, v) in u.rows {
-        if k.starts_with("timer:") {
-            alert(match v["status"].as_str() {
-                Some("break") => "Focus complete. Your break has started.",
-                Some("ready") => "Break finished. Start the next interval when ready.",
-                _ => "Countdown finished. Review your session.",
-            })
-        }
-    }
     if minute_changed {
         *last = minute;
         let time = t.format("%H:%M").to_string();
@@ -262,10 +257,15 @@ fn profile(app: &AppHandle) -> Result<std::path::PathBuf> {
     Ok(app.path().app_local_data_dir()?)
 }
 fn main() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+    let builder = tauri::Builder::default();
+    let builder = if cfg!(debug_assertions) && std::env::var_os("QUESTHUD_TEST_PROFILE").is_some() {
+        builder
+    } else {
+        builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
             present(app, "main")
         }))
+    };
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
@@ -273,6 +273,7 @@ fn main() {
             dispatch,
             archive,
             window_action,
+            startup::startup,
             cloud::cloud
         ])
         .setup(|app| {
@@ -290,8 +291,14 @@ fn main() {
                 now(),
             )?;
             app.manage(Db(Mutex::new(c)));
-            let _ = geometry(app.handle(), true);
+
             app.manage(cloud::SyncLock(Mutex::new(())));
+            // A fast WebView can invoke load before setup finishes. Create both
+            // windows only after their command state and timer recovery are ready.
+            for config in &app.config().app.windows {
+                tauri::WebviewWindowBuilder::from_config(app, config)?.build()?;
+            }
+            let _ = geometry(app.handle(), true);
             if !cfg!(debug_assertions) || std::env::var_os("QUESTHUD_TEST_PROFILE").is_none() {
                 cloud::worker(app.handle().clone());
             }

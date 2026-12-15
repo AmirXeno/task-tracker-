@@ -15,3 +15,9 @@
 3. Compare imported reports and recurrence with actual working days. Check sleep and resume, alert delivery, days off added after generation and rescheduling of multi-day allocations. The pilot has no automatic reverse migration or post-cutoff replay.
 4. Verify the encrypted adapter on two offline PCs with test identities and a qualifying zero-cost project. Include interrupted uploads, revoked sessions, wrong keys, quota exhaustion, independent edits and recovery. No provider was provisioned. No real data was uploaded.
 5. Keep the legacy startup unchanged until visible trial acceptance and recovery sign-off.
+
+## Windows startup and timer alerts
+
+- Verified detection against the existing Windows startup shortcut in read-only mode. The isolated desktop test enabled startup, reopened Settings, checked for exactly one link and disabled it. Windows login has not been tested.
+- The timer regression covers commit retries, rejected commands, silent automatic pauses, manual finishes, completion, expiry, Pomodoro transitions and muted notifications. Native tests suppress external alerts. Verify banner visibility and audible Default and Reminder sounds on the target Windows account.
+- A restart test exposed an early load before database registration. Windows now open after state registration and timer recovery. The repeat run passed including both windows, all 84 appearance states and relaunch.

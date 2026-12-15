@@ -16,7 +16,16 @@ A local Windows task manager with a main window, independently filtered floating
 
 ## Start with Windows
 
-The pilot uses a per-user Windows shortcut. Keep the executable in a stable location. Press Win+R, enter shell:startup and create a shortcut named QuestHUD Next targeting the executable. Launch the shortcut once to verify it. Move the old Quest HUD shortcut outside Startup so both versions do not run at login. To disable startup, move the new shortcut out of this folder. Changing the executable location requires updating the shortcut.
+Open Settings → This computer → Start with Windows. This device-only switch reads the current user's Startup folder on entry and when the main window regains focus. An existing shortcut to this executable counts even if renamed. Enabling reuses it. Disabling removes shortcuts pointing to this executable. A conflicting QuestHUD Next installation or unrelated shortcut with the reserved name requires manual review in shell:startup.
+
+Keep the executable in a stable location. If Windows has separately disabled the entry in Task Manager → Startup apps, enable it there. The switch reports shortcut presence. Verify sign-in after installation.
+
+## Timer notifications
+
+Settings → Timers, reminders & keys → Local notifications controls Windows alerts on this PC. Starts and resumes use the Windows Default sound. Countdown expiry, Pomodoro focus and break endings, manual finishes and completion with an active session use Reminder. Pauses are silent. Closing an already expired session does not repeat the alert.
+
+The toast shows the task title, which may be visible on a locked screen. Check Windows Settings → System → Notifications, app sound permissions, volume and Do not disturb if banners or sounds are missing. The portable app registers its per-user notification display name on first timer alert. The app must remain running in the tray for expiry alerts.
+
 
 ## Keys
 
