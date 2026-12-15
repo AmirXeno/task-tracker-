@@ -1,0 +1,17 @@
+# Pilot validation · 15 December 2026
+
+## Observed
+
+- Original checkout 2c1f87e. The existing frontend uses HTML, CSS and JavaScript with Python and Qt WebEngine. The old tests passed in isolation, including 58 Node and 48 Python checks. Software-rendering checks did not reproduce a physical whole-window flash. The rewrite changes the renderer and update path together, so no single cause is established.
+- The private v4 rehearsal checked two conversions, duplicate import, backup reopen, original bytes, entity counts, session milliseconds and review notes. Source and rehearsal SHA-256 matched after testing. Missing historical routine references were preserved without synthesizing schedules.
+- Ten Rust tests passed with the copy supplied. Coverage includes malformed input, stale and duplicate commands, a simulated event insert failure, timer switching, recovery, Pomodoro, recurrence, the 04:00 year boundary, explicit occurrences, vault authentication and edit merging. Two Node report tests passed for clipped intervals, overlap, manual time and countdown limits. Svelte diagnostics reported zero errors and warnings.
+- The Windows debug executable using packaged frontend assets passed a synthetic two-window test. It captured and scheduled a task, paused timing, edited a mixed Persian/English title, toggled completion 32 times and compared four unchanged sidebar samples. The last run measured 26 ms p95 click to DOM update. It exercised seven layouts × six palettes × two modes by checking state and dialog visibility. It also checked a backup, completion from the widget, and persistence of a review draft and Daybook with Carbon colors across restart.
+- WebView2 logged a window-class unregister warning with error 1412 on test shutdown. Relaunch completed successfully. Track recurrence on packaged builds.
+
+## Outstanding release gates
+
+1. Test the unsigned installer on a clean offline Windows VM. Verify install, upgrade, rollback, real notifications, login behavior and profile recovery. Run a full restore through the file picker. Record build hashes and cutoff revision.
+2. Check actual display flicker with the native frame visible, scaling and mixed monitors. Measure cold start, idle CPU, memory, cross-window latency and long histories. DOM timing and sampled pixels cannot prove physical frame stability.
+3. Compare imported reports and recurrence with actual working days. Check sleep and resume, alert delivery, days off added after generation and rescheduling of multi-day allocations. The pilot has no automatic reverse migration or post-cutoff replay.
+4. Verify the encrypted adapter on two offline PCs with test identities and a qualifying zero-cost project. Include interrupted uploads, revoked sessions, wrong keys, quota exhaustion, independent edits and recovery. No provider was provisioned. No real data was uploaded.
+5. Keep the legacy startup unchanged until visible trial acceptance and recovery sign-off.

@@ -1,5 +1,10 @@
 # Changelog
 
+## QuestHUD Next 0.1.0 — Windows pilot
+
+- Introduce the offline Rust, Tauri and Svelte application with its own local SQLite profile.
+- Add read-only v4 import, backup, recovery and optional encrypted sync. See RECOVERY.md before switching.
+
 ## 4.0.6 — stable startup and next-day review notes
 
 - Point Start with Windows and the manual installer at the stable launcher through one guarded helper. Migrate owned legacy shortcuts in place, verify their properties, and protect other installations on enable and disable.
