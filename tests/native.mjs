@@ -13,15 +13,23 @@ for (const restart of [false, true]) {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const port = server.address().port;
   server.close();
-  const child = spawn(resolve(process.env.CARGO_TARGET_DIR || "src-tauri/target","debug/questhud-next.exe"), [], {
-    windowsHide: true,
-    env: {
-      ...process.env,
-      QUESTHUD_TEST_PROFILE: dir,
-      WEBVIEW2_USER_DATA_FOLDER: dir + "/web",
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=" + port,
+  const child = spawn(
+    resolve(
+      process.env.CARGO_TARGET_DIR || "src-tauri/target",
+      "debug/questhud-next.exe",
+    ),
+    [],
+    {
+      windowsHide: true,
+      env: {
+        ...process.env,
+        QUESTHUD_TEST_PROFILE: dir,
+        WEBVIEW2_USER_DATA_FOLDER: dir + "/web",
+        WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:
+          "--remote-debugging-port=" + port,
+      },
     },
-  });
+  );
   child.stderr.on("data", (d) => console.log(String(d).slice(-600)));
   let browser, p, widget;
   const errors = [];
@@ -163,6 +171,43 @@ for (const restart of [false, true]) {
     }
     console.log("84 layout, palette and mode states verified");
     await nav("Review");
+    const currentDay = await p.getByLabel("Tracking day").inputValue();
+    const prior = new Date(currentDay + "T12:00:00Z");
+    prior.setUTCDate(prior.getUTCDate() - 2);
+    const missed = prior.toISOString().slice(0, 10);
+    await p.evaluate(async (trackingStart) => {
+      const { invoke } = window.__TAURI_INTERNALS__;
+      const { rev } = await invoke("load");
+      await invoke("dispatch", {
+        request: {
+          rev,
+          op: crypto.randomUUID(),
+          action: {
+            type: "put",
+            key: "prefs:general",
+            value: { trackingStart, notifications: false },
+          },
+        },
+      });
+    }, missed);
+    const missedButton = p.locator(".dates button").filter({ hasText: missed });
+    await missedButton.click();
+    assert.equal(await p.getByLabel("Tracking day").inputValue(), missed);
+    await p.locator("textarea").first().fill("Catch-up draft");
+    await p.getByText("Skip day", { exact: true }).click();
+    await missedButton.waitFor({ state: "detached" });
+    await p.getByText("Reopen review", { exact: true }).click();
+    await missedButton.waitFor();
+    assert.equal(
+      await p.locator("textarea").first().inputValue(),
+      "Catch-up draft",
+    );
+    await p.getByText("Finish review", { exact: true }).click();
+    await missedButton.waitFor({ state: "detached" });
+    await p.locator(".body").getByText("Today", { exact: true }).last().click();
+    await p.getByLabel("Tracking day").blur();
+    await p.getByText("Finish review", { exact: true }).waitFor();
+    console.log("Catch-up, skip, reopen, submit and draft retention verified");
     await p.locator("textarea").first().fill("Persian draft سلام");
     await wait(600);
     await nav("Today");
@@ -173,16 +218,18 @@ for (const restart of [false, true]) {
     );
     await nav("Settings");
     const startup = p.getByRole("switch", { name: "Start with Windows" });
-    await p.getByText("Off", {exact:true}).waitFor();
+    await p.getByText("Off", { exact: true }).waitFor();
     await startup.click();
     await p.getByText("On · Opens at sign-in").waitFor();
     await nav("Today");
     await nav("Settings");
     await p.getByText("On · Opens at sign-in").waitFor();
-    assert.deepEqual(readdirSync(resolve(dir,"startup")),["QuestHUD Next.lnk"]);
+    assert.deepEqual(readdirSync(resolve(dir, "startup")), [
+      "QuestHUD Next.lnk",
+    ]);
     await startup.click();
-    await p.getByText("Off", {exact:true}).waitFor();
-    assert.deepEqual(readdirSync(resolve(dir,"startup")),[]);
+    await p.getByText("Off", { exact: true }).waitFor();
+    assert.deepEqual(readdirSync(resolve(dir, "startup")), []);
     console.log("Startup switch persisted, then removed one isolated shortcut");
     await p.getByText("Create backup", { exact: true }).click();
     await p.locator(".toast").filter({ hasText: ".sqlite" }).waitFor();

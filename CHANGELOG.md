@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Restore pending review dates, task outcomes, skip, reopen, reminder snoozing and repeat intervals.
+- Add historical time corrections, imported duration review and individual day allocations.
+
 - Detect and manage the existing Windows Startup shortcut from Settings.
 - Send audible Windows timer alerts after successful state changes, including widget actions.
 

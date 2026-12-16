@@ -8,6 +8,21 @@ pub type Rows = BTreeMap<String, V>;
 #[derive(Deserialize, Debug)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Action {
+    Correct {
+        key: String,
+        minutes: i64,
+        day: String,
+        op: String,
+        note: String,
+    },
+    Allocate {
+        id: String,
+        day: String,
+        minutes: i64,
+    },
+    Review {
+        value: V,
+    },
     Occurrence {
         id: String,
         day: String,

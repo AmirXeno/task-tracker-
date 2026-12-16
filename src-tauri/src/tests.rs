@@ -299,3 +299,139 @@ fn timer_toasts_follow_commits() -> Result<()> {
     assert!(run(start("a", false), 420016, "quiet")?.is_empty());
     Ok(())
 }
+#[test]
+fn pending_dates_and_reminders() -> Result<()> {
+    use chrono::{Local, TimeZone};
+    let mut c = mem();
+    let at = Local
+        .with_ymd_and_hms(2026, 1, 6, 1, 0, 0)
+        .single()
+        .unwrap()
+        .timestamp_millis();
+    for (k, v) in [
+        (
+            "prefs:general",
+            json!({"trackingStart":"2026-01-01","reviewTime":"01:00","boundary":4}),
+        ),
+        ("review:2026-01-01", json!({"status":"submitted"})),
+        ("review:2026-01-02", json!({"status":"skipped"})),
+        ("off:trip", json!({"start":"2026-01-03","end":"2026-01-03"})),
+        ("review:2026-01-04", json!({"status":"draft","note":"سلام"})),
+    ] {
+        go(&mut c, json!({"type":"put","key":k,"value":v}), at)?;
+    }
+    fn view(c: &Connection, at: i64) -> Edit<'_> {
+        Edit {
+            c,
+            at,
+            rows: Rows::new(),
+        }
+    }
+    assert_eq!(view(&c, at - 1).pending_reviews()?, ["2026-01-04"]);
+    assert_eq!(
+        view(&c, at).pending_reviews()?,
+        ["2026-01-05", "2026-01-04"]
+    );
+    go(
+        &mut c,
+        json!({"type":"put","key":"prefs:reviewClock","value":{"snooze":true,"until":at+900000}}),
+        at,
+    )?;
+    assert!(view(&c, at).review_prompt()?.is_none());
+    assert!(view(&c, at + 900000).review_prompt()?.is_some());
+    go(
+        &mut c,
+        json!({"type":"review","value":{"day":"2026-01-04","status":"skipped","note":"سلام"}}),
+        at,
+    )?;
+    assert_eq!(view(&c, at).pending_reviews()?, ["2026-01-05"]);
+    assert_eq!(view(&c, at).get("review:2026-01-04")?["note"], "سلام");
+    Ok(())
+}
+#[test]
+fn catch_up_is_atomic() -> Result<()> {
+    let mut c = mem();
+    let at = now();
+    for id in ["a", "b"] {
+        task(&mut c, id)?;
+        for d in ["2025-01-01", "2025-01-02"] {
+            go(
+                &mut c,
+                json!({"type":"allocate","id":id,"day":d,"minutes":30}),
+                at,
+            )?;
+        }
+    }
+    let mut action = json!({"type":"review","value":{"day":"2025-01-01","status":"submitted","outcomes":{"a":"done"}}});
+    assert!(go(&mut c, action.clone(), at).is_err());
+    assert!(snapshot(&c)?.rows["t:a"]["done"].is_null());
+    action["value"]["outcomes"]["b"] = json!("partial");
+    go(&mut c, action, at)?;
+    let rows = snapshot(&c)?.rows;
+    assert_eq!(rows["t:a"]["doneDay"], "2025-01-01");
+    assert!(rows["t:b"]["done"].is_null());
+    assert_eq!(rows["a:2025-01-02:b"]["minutes"], 30);
+    assert!(!rows.keys().any(|k| k.starts_with("base:")));
+    Ok(())
+}
+#[test]
+fn time_corrections_keep_original() -> Result<()> {
+    let mut c = mem();
+    task(&mut c, "a")?;
+    let at = now();
+    go(&mut c, start("a", false), at)?;
+    let end = go(
+        &mut c,
+        json!({"type":"control","id":"a","op":"finish"}),
+        at + 60000,
+    )?;
+    let k = end.rows.keys().find(|k| k.starts_with("s:")).unwrap();
+    for op in ["edit", "remove", "restore"] {
+        let u = go(
+            &mut c,
+            json!({"type":"correct","key":k,"op":op,"minutes":5,"day":"2025-01-01","note":"test"}),
+            at + 60001,
+        )?;
+        assert_eq!(u.rows[k]["originalSession"]["elapsed"], 60000);
+        assert_eq!(u.rows[k]["elapsed"], 300000);
+        assert_eq!(u.rows[k]["removed"] == true, op == "remove");
+    }
+    Ok(())
+}
+
+#[test]
+fn no_history_does_not_invent_a_backlog() -> Result<()> {
+    use chrono::{Local, TimeZone};
+    let c = mem();
+    let at = Local
+        .with_ymd_and_hms(2026, 1, 6, 9, 0, 0)
+        .single()
+        .unwrap()
+        .timestamp_millis();
+    let e = Edit {
+        c: &c,
+        at,
+        rows: Rows::new(),
+    };
+    assert!(e.pending_reviews()?.is_empty());
+    assert!(e.review_prompt()?.is_none());
+    Ok(())
+}
+
+#[test]
+fn compare_review_queue_to_reference() -> Result<()> {
+    let Some(path) = std::env::var_os("QUESTHUD_REVIEW_REFERENCE_DB") else {
+        return Ok(());
+    };
+    let c = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let expected: Vec<String> = serde_json::from_str(&std::env::var("QUESTHUD_EXPECTED_DATES")?)?;
+    let e = Edit {
+        c: &c,
+        at: now(),
+        rows: Rows::new(),
+    };
+    let actual = e.pending_reviews()?;
+    anyhow::ensure!(expected == actual, "Review queue differs from reference");
+    println!("Matched {} pending dates", actual.len());
+    Ok(())
+}

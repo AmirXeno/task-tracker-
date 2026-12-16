@@ -1,5 +1,8 @@
 <script lang="ts">
   import Startup from "./Startup.svelte";
+  import TimeEntry from "./TimeEntry.svelte";
+  import { invoke } from "@tauri-apps/api/core";
+  import { listen } from "@tauri-apps/api/event";
   import { onMount, tick } from "svelte";
   import {
     Inbox,
@@ -214,7 +217,31 @@
       selectPage("Today");
     }
   }
+  let dueDays = $state<string[]>([]),
+    reviewDay = $state(""),
+    minute = $derived(Math.floor(time / 60000));
+  $effect(() => {
+    if (!model.ready) return;
+    void minute;
+    void model.rev;
+    let active = true;
+    invoke<string[]>("pending_reviews")
+      .then((days) => {
+        if (active) dueDays = days;
+      })
+      .catch((err) => {
+        if (active) model.error = String(err);
+      });
+    return () => {
+      active = false;
+    };
+  });
+  function openReview(date = "") {
+    reviewDay = date;
+    selectPage("Review");
+  }
   onMount(() => {
+    if (!widget) void listen("open-review", () => openReview(dueDays[0]));
     void init().then(() => {
       welcome = !widget && !read("layout:default").layout;
       if (widget) page = settings.view || "Today";
@@ -608,7 +635,15 @@
     <div class="widgetbar inline">
       <span class="grow" data-tauri-drag-region>
         <GripVertical size={14} /> QuestHUD
-      </span><button title="Collapse" onclick={() => (collapsed = !collapsed)}>
+      </span>{#if dueDays.length}<button
+          title="Pending reviews"
+          onclick={() => win("review")}
+        >
+          Review · {dueDays.length}
+        </button>{/if}<button
+        title="Collapse"
+        onclick={() => (collapsed = !collapsed)}
+      >
         {collapsed ? "＋" : "−"}
       </button><button title="Main window" onclick={() => win("main")}>
         <Maximize2 size={14} />
@@ -667,7 +702,11 @@
         >
           <Icon size={17} /><span>
             {pair[0]}
-          </span>{#if pair[0] === "Inbox"}<small>{inbox.length}</small>{/if}
+          </span>{#if pair[0] === "Inbox"}<small>
+              {inbox.length}
+            </small>{:else if pair[0] === "Review" && dueDays.length}<small>
+              {dueDays.length}
+            </small>{/if}
         </button>{/each}
       <div class="grow"></div>
       <button title="Show widget" onclick={() => win("widget")}>
@@ -712,11 +751,22 @@
         </div>
         {#if capturing || page === "Inbox"}{@render addBox()}{/if}
         {#if page === "Today"}
+          {#if dueDays.length}<button
+              class="notice"
+              onclick={() => openReview(dueDays[0])}
+            >
+              Catch up · {dueDays.length} pending {dueDays.length === 1
+                ? "review"
+                : "reviews"} →
+            </button>{/if}
           {#if read("review:" + shift(today, -1)).nextDayNote}<p
               class="notice"
               dir="auto"
             >
               {read("review:" + shift(today, -1)).nextDayNote}
+              <button onclick={() => openReview(shift(today, -1))}>
+                Edit reminder
+              </button>
             </p>{/if}
           {@const capacity =
             prefs.availability?.[new Date(today + "T12:00:00").getDay()]}
@@ -924,7 +974,12 @@
                     {p.start || ""}
                     {p.end || ""}
                   </small>
-                </button>{#if group === "routine"}<button
+                </button>{#if group === "off"}<button
+                    onclick={() => put("off:" + p.id, { ...p, removed: true })}
+                  >
+                    Remove time off
+                  </button>{/if}
+                {#if group === "routine"}<button
                     onclick={() =>
                       send({ type: "occurrence", id: p.id, day: today })}
                   >
@@ -955,6 +1010,22 @@
               Pause timers and quit
             </button>
           </div>
+          {@const flagged = list("completion").filter(
+            (c) => c.legacy && c.timeReview === "pending",
+          )}
+          {#if flagged.length}<h2>
+              Imported time to review · {flagged.length}
+            </h2>
+            <p>
+              These durations are excluded from totals until you accept or
+              correct them.
+            </p>
+            {#each flagged as c (c.id)}<TimeEntry
+                entry={c}
+                day={today}
+                legacy
+              />{/each}
+          {/if}
           <h2>Data and recovery</h2>
           <p>
             Backups and exports contain private information. Import and restore
@@ -972,13 +1043,16 @@
           </p>
           <Sync />
         {:else}<Insights
-            category={settings.category || ""}
+            {dueDays}
+            {minute}
+            bind:reviewDay
+            category={page === "Review" ? "" : settings.category || ""}
             {page}
             {today}
             {tasks}
             {plans}
             {timers}
-            {filter}
+            filter={page === "Review" ? "" : filter}
             {inbox}
             {edit}
           />{/if}

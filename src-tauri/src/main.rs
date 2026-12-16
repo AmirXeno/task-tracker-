@@ -3,6 +3,7 @@ mod alerts;
 mod cloud;
 mod domain;
 mod migrate;
+mod reviews;
 mod startup;
 mod store;
 use anyhow::{ensure, Context, Result};
@@ -54,6 +55,10 @@ fn dispatch(state: State<Db>, app: AppHandle, request: Request) -> Result<Update
 #[tauri::command]
 fn window_action(app: AppHandle, action: String) -> Result<(), String> {
     match action.as_str() {
+        "review" => {
+            present(&app, "main");
+            let _ = app.emit_to("main", "open-review", ());
+        }
         "main" | "widget" => present(&app, &action),
         "through" | "interactive" => app
             .get_webview_window("widget")
@@ -193,7 +198,9 @@ fn maintenance(app: &AppHandle, last: &mut String) -> Result<()> {
     };
     let p = e.get("prefs:general")?;
     let alert = |s: &str| {
-        if p["notifications"] != false {
+        if p["notifications"] != false
+            && !(cfg!(debug_assertions) && std::env::var_os("QUESTHUD_TEST_PROFILE").is_some())
+        {
             let _ = app
                 .notification()
                 .builder()
@@ -205,7 +212,7 @@ fn maintenance(app: &AppHandle, last: &mut String) -> Result<()> {
     if minute_changed {
         *last = minute;
         let time = t.format("%H:%M").to_string();
-        let today = t.date_naive().to_string();
+
         let b = &p["boardReminder"];
         if b["enabled"] == true
             && b["days"]
@@ -229,22 +236,29 @@ fn maintenance(app: &AppHandle, last: &mut String) -> Result<()> {
                 alert("Time to check your board.")
             }
         }
-        if p["reviewEnabled"] != false
-            && p["reviewTime"] == time
-            && e.get(&format!("review:{today}"))?["status"] != "submitted"
-            && !e.list("off:")?.values().any(|o| {
-                o["removed"] != true
-                    && o["start"].as_str().unwrap_or("") <= today.as_str()
-                    && o["end"].as_str().unwrap_or("") >= today.as_str()
-            })
-        {
-            alert("Daily review is ready.")
-        }
         let dt = t.format("%FT%H:%M").to_string();
         for v in e.list("t:")?.values() {
             if v["reminder"] == dt && v["done"].is_null() && v["archived"] != true {
                 alert(v["title"].as_str().unwrap_or("Task reminder"))
             }
+        }
+        if let Some(latest) = e.review_prompt()? {
+            let until = at + p["reviewEvery"].as_i64().unwrap_or(30).clamp(1, 1440) * 60000;
+            let rev = revision(c)?;
+            let update = apply(
+                c,
+                Request {
+                    op: uid(),
+                    rev,
+                    action: Action::Put {
+                        key: "prefs:reviewClock".into(),
+                        value: json!({"latest":latest,"until":until}),
+                    },
+                },
+                at,
+            )?;
+            broadcast(app, &update);
+            alert("Daily reviews are waiting. Open Review to catch up.");
         }
     }
     Ok(())
@@ -273,6 +287,7 @@ fn main() {
             dispatch,
             archive,
             window_action,
+            reviews::pending_reviews,
             startup::startup,
             cloud::cloud
         ])

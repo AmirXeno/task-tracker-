@@ -12,8 +12,12 @@
     type Row,
   } from "./model.svelte";
   import { totals } from "./report";
+  import TimeEntry from "./TimeEntry.svelte";
   import { onDestroy } from "svelte";
   let {
+    dueDays,
+    minute,
+    reviewDay = $bindable(),
     category,
     page,
     today,
@@ -24,6 +28,9 @@
     filter,
     edit,
   }: {
+    dueDays: string[];
+    minute: number;
+    reviewDay: string;
     category: string;
     page: string;
     today: string;
@@ -39,16 +46,16 @@
     to = $state(""),
     review = $state<Row>({}),
     loaded = $state(""),
-    timer: ReturnType<typeof setTimeout>,
+    timer: ReturnType<typeof setTimeout> | undefined,
     status = $state("");
-  let selected = $derived(day || today),
+  let selected = $derived((page === "Review" ? reviewDay : day) || today),
     boundary = $derived(read("prefs:general").boundary ?? 4),
     first = $derived(
       page === "Analytics" ? from || shift(today, -13) : selected,
     ),
     last = $derived(page === "Analytics" ? to || today : selected);
   let entries = $derived([
-    ...list("s"),
+    ...list("s").filter((s) => !s.removed),
     ...timers,
     ...list("completion")
       .filter((c) => c.legacy && c.timeReview !== "pending")
@@ -125,34 +132,55 @@
     list("a").filter((a) => !a.removed || a.day < a.rescheduledOn),
   );
   let scheduled = $derived(
-    filtered.filter((t) =>
-      historical.some((a) => a.task === t.id && a.day === selected),
+    filtered.filter(
+      (t) =>
+        (page !== "Review" || !t.archived) &&
+        (t.occurrence === selected ||
+          historical.some((a) => a.task === t.id && a.day === selected)),
     ),
   );
-  function persist(submit = false) {
+  let expanded = $state(false),
+    saving = $state(false);
+  let clock = $derived(read("prefs:reviewClock"));
+  function choose(d: string) {
+    if (page === "Review") reviewDay = d;
+    else day = d;
+  }
+  function persist(action = "") {
     if (!loaded) return;
     clearTimeout(timer);
+    timer = undefined;
     const d = loaded;
     const data = $state.snapshot(review);
-    if (submit) data.status = "submitted";
-    return put("review:" + d, data).then((ok) => {
+    if (action) data.status = action;
+    status = "Saving…";
+    if (action === "draft") delete data.submittedAt;
+    if (action) saving = true;
+    return (
+      action === "submitted" || action === "skipped"
+        ? send({ type: "review", value: data })
+        : put("review:" + d, data)
+    ).then((ok) => {
+      if (action) saving = false;
       if (loaded === d) {
-        status = ok ? (submit ? "Submitted" : "Saved") : "Save failed";
-        if (ok && submit) review.status = "submitted";
+        if (!timer || action) status = ok ? "Saved" : "Save failed";
+        if (ok && action) review = { ...read("review:" + d) };
       }
     });
   }
   function changed() {
     status = "Saving…";
     clearTimeout(timer);
-    timer = setTimeout(() => persist(), 350);
+    timer = setTimeout(() => {
+      void persist();
+    }, 350);
   }
   onDestroy(() => {
-    if (status === "Saving…") void persist();
+    if (timer) void persist();
   });
   $effect(() => {
     if (loaded !== selected) {
-      if (status === "Saving…") void persist();
+      if (timer) void persist();
       loaded = selected;
       review = {
         day: selected,
@@ -191,21 +219,85 @@
       </button>{/each}
   </div>
 {:else}
+  {#if page === "Review"}
+    <section class="catchup">
+      <div class="inline wrap">
+        <strong class="grow">
+          {dueDays.length
+            ? "Pending reviews · " + dueDays.length
+            : "All caught up"}
+        </strong>
+        {#if dueDays.length && read("prefs:general").reviewEnabled !== false}
+          {#if clock.snooze && clock.until > minute * 60000}<small>
+              Remind at {new Date(clock.until).toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </small>{/if}
+          <select
+            aria-label="Snooze review reminders"
+            onchange={(e) => {
+              const minutes = Number(e.currentTarget.value);
+              e.currentTarget.value = "";
+              void put("prefs:reviewClock", {
+                snooze: true,
+                until: Date.now() + minutes * 60000,
+              });
+            }}
+          >
+            <option value="" disabled selected>Snooze reminders</option>
+            {#each [15, 30, 60] as m}<option value={m}>{m} min</option>{/each}
+          </select>
+        {/if}
+      </div>
+      {#if dueDays.length}
+        <div class="inline wrap dates">
+          {#each dueDays.slice(0, expanded ? dueDays.length : 5) as d (d)}
+            <button
+              aria-pressed={selected === d}
+              class:primary={selected === d}
+              onclick={() => choose(d)}
+            >
+              {d === today ? "Today" : d}{read("review:" + d).note
+                ? " · Draft"
+                : ""}
+            </button>
+          {/each}
+          {#if dueDays.length > 5}<button
+              onclick={() => (expanded = !expanded)}
+            >
+              {expanded ? "Show less" : "Show all (" + dueDays.length + ")"}
+            </button>{/if}
+        </div>
+      {/if}
+    </section>
+  {/if}
   <div class="inline wrap">
-    <button onclick={() => (day = shift(selected, -1))}>←</button><input
+    <button onclick={() => choose(shift(selected, -1))}>←</button><input
       type="date"
       aria-label="Tracking day"
       value={selected}
-      onchange={(e) => (day = e.currentTarget.value)}
-    /><button onclick={() => (day = shift(selected, 1))}>→</button><button
-      onclick={() => (day = today)}
+      onchange={(e) => choose(e.currentTarget.value)}
+    /><button onclick={() => choose(shift(selected, 1))}>→</button><button
+      onclick={() => choose("")}
     >
       Today
     </button>{#if off}<small>Day off</small>{/if}
+    {#if page === "Review"}<strong>{review.status}</strong><small>
+        All projects
+      </small>{/if}
     {#if selected === today}<button onclick={() => send({ type: "baseline" })}>
         {base.plan ? "Update plan baseline" : "Start day"}
       </button>{/if}
   </div>
+  {#if read("review:" + shift(selected, -1)).nextDayNote}<p
+      class="notice"
+      dir="auto"
+    >
+      Reminder from {shift(selected, -1)} · {read(
+        "review:" + shift(selected, -1),
+      ).nextDayNote}
+    </p>{/if}
 {/if}
 <div class="metrics">
   {#each [["Completed", done.length], ["Planned", duration(planned.reduce((n, a) => n + a.minutes, 0))], ["Effort", fmt(report.total)], ["Unique timed", fmt(report.unique)]] as m}<div>
@@ -303,9 +395,10 @@
           </button>
           {#if t.done && t.doneDay === selected}<small>
               Completed
-            </small>{:else if t.done && t.doneDay > selected}<small>
+            </small>{:else if t.done}<small>
               Completed {t.doneDay}
-            </small>{:else if page === "Review" && review.outcomes}<select
+            </small>{:else if page === "Review" && review.outcomes && review.status === "draft"}<select
+              disabled={saving}
               aria-label={"Outcome " + t.title}
               value={review.outcomes[t.id] || ""}
               onchange={(e) => {
@@ -313,15 +406,26 @@
                 changed();
               }}
             >
-              <option value="">Outcome</option><option value="partial">
-                Partial
-              </option><option value="notDone">Not done</option><option
-                value="skipped"
+              <option value="">Outcome</option><option value="done">
+                Done
+              </option><option value="partial"> Partial </option><option
+                value="notDone"
               >
-                Skipped
-              </option>
-            </select>{/if}
+                Not done
+              </option><option value="skipped"> Skipped </option>
+            </select>{:else if review.outcomes?.[t.id]}<small>
+              {review.outcomes[t.id] === "notDone"
+                ? "Not done"
+                : review.outcomes[t.id]}
+            </small>{/if}
         </article>{:else}<p>No scheduled work.</p>{/each}
+      <h3>Time entries</h3>
+      {#each list("s").filter((s) => ids.has(s.task) && (s.ranges?.length ? s.ranges.some(([a, b]: number[]) => a < edge(shift(selected, 1)) && b > edge(selected)) : s.day === selected)) as s (selected + s.id)}
+        <TimeEntry entry={s} day={selected} />
+      {:else}<small>No finished entries for this day.</small>{/each}
+      {#each list("completion").filter((c) => c.legacy && (c.day || tracking(c.at, boundary)) === selected) as c (c.id)}
+        <TimeEntry entry={c} day={selected} legacy />
+      {/each}
       {#if page === "Review"}<h3>Inbox · optional</h3>
         {#each inbox as t}<div class="pair">
             <button onclick={() => edit("t", t)}>{t.title}</button><button
@@ -341,6 +445,7 @@
       {#if page === "Review"}
         <label>
           Daily notes<textarea
+            disabled={saving}
             dir="auto"
             rows="5"
             bind:value={review.note}
@@ -348,15 +453,31 @@
         </label>
         <label>
           Reminder for {shift(selected, 1)}<textarea
+            disabled={saving}
             dir="auto"
             rows="3"
             bind:value={review.nextDayNote}
             oninput={changed}></textarea>
         </label>
         <div class="inline wrap">
-          <button class="primary" onclick={() => persist(true)}>
-            Finish review
-          </button><button onclick={() => persist()}>Save</button><small>
+          {#if review.status === "draft"}<button
+              disabled={saving || selected > today}
+              class="primary"
+              onclick={() => persist("submitted")}
+            >
+              Finish review
+            </button><button
+              disabled={saving || selected > today}
+              onclick={() => persist("skipped")}
+            >
+              Skip day
+            </button>
+          {:else}<button disabled={saving} onclick={() => persist("draft")}>
+              Reopen review
+            </button>{/if}
+          <button disabled={saving} onclick={() => persist()}>
+            Save
+          </button><small>
             {status}
           </small>
         </div>
@@ -369,3 +490,21 @@
     </div>
   </div>
 {/if}
+
+<style>
+  .catchup {
+    padding: 14px 16px;
+    border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+    border-radius: var(--radius);
+    margin-bottom: 16px;
+    background: var(--p);
+  }
+  .dates {
+    margin-top: 10px;
+    max-height: 172px;
+    overflow: auto;
+  }
+  .dates button {
+    font-variant-numeric: tabular-nums;
+  }
+</style>

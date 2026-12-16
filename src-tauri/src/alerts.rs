@@ -57,7 +57,11 @@ pub fn notify(app: &AppHandle, alerts: Vec<Alert>) {
 pub fn apply_with_alerts(c: &mut Connection, r: Request, at: i64) -> Result<(Update, Vec<Alert>)> {
     let relevant = matches!(
         r.action,
-        Action::Timer { .. } | Action::Control { .. } | Action::Finish { .. } | Action::Tick
+        Action::Review { .. }
+            | Action::Timer { .. }
+            | Action::Control { .. }
+            | Action::Finish { .. }
+            | Action::Tick
     );
     if !relevant {
         return Ok((apply(c, r, at)?, vec![]));

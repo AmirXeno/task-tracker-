@@ -5,7 +5,7 @@ use serde_json::{json, Value as V};
 pub fn date(s: &str) -> Result<NaiveDate> {
     Ok(NaiveDate::parse_from_str(s, "%Y-%m-%d")?)
 }
-fn day(at: i64, h: i64) -> String {
+pub fn day(at: i64, h: i64) -> String {
     let t = Local.timestamp_millis_opt(at).unwrap();
     let d = t.date_naive();
     if i64::from(t.hour()) < h {
@@ -59,6 +59,39 @@ fn due(r: &V, d: NaiveDate) -> bool {
     }
 }
 impl Edit<'_> {
+    pub fn finish(&mut self, id: String, d: &str, capture: bool) -> Result<()> {
+        let mut t = self.task(&id)?;
+        if t["done"].is_null() {
+            if capture {
+                self.baseline(d, false)?;
+            }
+            for (k, x) in self.timers()? {
+                if x["task"] == id {
+                    self.end(&k, x)
+                }
+            }
+            t["done"] = json!(self.at);
+            t["doneDay"] = json!(d);
+            t["inbox"] = json!(false);
+            if let Some(rid) = t["routine"].as_str() {
+                let rk = format!("routine:{rid}");
+                let mut r = self.get(&rk)?;
+                if r["policy"] == "after" {
+                    let next = date(d)?
+                        .checked_add_days(Days::new(n(&r["every"]).clamp(1, 36500) as u64))
+                        .context("Invalid interval")?;
+                    r["next"] = json!(next.to_string());
+                    self.put(&rk, r);
+                }
+            }
+        } else {
+            t["done"] = V::Null;
+            t["doneDay"] = V::Null;
+        }
+        self.put(&format!("t:{id}"), t);
+        Ok(())
+    }
+
     fn baseline(&mut self, d: &str, manual: bool) -> Result<()> {
         let k = format!("base:{d}");
         let old = self.get(&k)?;
@@ -173,6 +206,85 @@ impl Edit<'_> {
             prefs["boundary"].as_i64().unwrap_or(4).clamp(0, 23),
         );
         match a {
+            Action::Allocate { id, day, minutes } => {
+                let mut t = self.task(&id)?;
+                date(&day)?;
+                ensure!((0..=1440).contains(&minutes), "Invalid minutes");
+                let key = format!("a:{day}:{id}");
+                let mut row = self.get(&key)?;
+                if minutes == 0 {
+                    ensure!(
+                        row.is_object() && row["routine"] != true,
+                        "Select a regular allocation"
+                    );
+                    row["removed"] = json!(true);
+                } else {
+                    ensure!(t["done"].is_null(), "Task completed");
+                    row["day"] = json!(day);
+                    row["task"] = json!(id);
+                    row["minutes"] = json!(minutes);
+                    row["removed"] = json!(false);
+                    t["inbox"] = json!(false);
+                    self.put(&format!("t:{id}"), t);
+                }
+                self.put(&key, row);
+            }
+            Action::Correct {
+                key,
+                minutes,
+                day,
+                op,
+                note,
+            } => {
+                let mut x = self.get(&key)?;
+                ensure!(x.is_object(), "Missing time record");
+                if key.starts_with("completion:") && x["legacy"] == true {
+                    ensure!(
+                        (0..=1000000).contains(&minutes)
+                            && matches!(op.as_str(), "accept" | "edit"),
+                        "Invalid time correction"
+                    );
+                    if x["originalMs"].is_null() {
+                        x["originalMs"] = x["ms"].clone()
+                    }
+                    x["ms"] = if op == "accept" {
+                        x["originalMs"].clone()
+                    } else {
+                        json!(minutes * 60000)
+                    };
+                    x["timeReview"] = json!(if op == "accept" {
+                        "accepted"
+                    } else {
+                        "corrected"
+                    });
+                } else {
+                    ensure!(
+                        key.starts_with("s:") && x["status"] == "finished",
+                        "Finish the timer first"
+                    );
+                    match op.as_str() {
+                        "remove" | "restore" => x["removed"] = json!(op == "remove"),
+                        "edit" => {
+                            date(&day)?;
+                            ensure!((0..=1440).contains(&minutes), "Use 0–1440 minutes");
+                            if x["originalSession"].is_null() {
+                                x["originalSession"] = x.clone()
+                            }
+                            x["manual"] = json!(true);
+                            x["kind"] = json!("manual");
+                            x["ranges"] = json!([]);
+                            x["segments"] = json!([]);
+                            x["elapsed"] = json!(minutes * 60000);
+                            x["durationMs"] = json!(minutes * 60000);
+                            x["day"] = json!(day);
+                            x["note"] = json!(note);
+                        }
+                        _ => bail!("Unknown correction"),
+                    }
+                }
+                x["updated"] = json!(self.at);
+                self.put(&key, x);
+            }
             Action::Occurrence { id, day } => {
                 ensure!(date(&day)? <= date(&d)?, "Choose today or a past day");
                 let r = self.get(&format!("routine:{id}"))?;
@@ -241,35 +353,8 @@ impl Edit<'_> {
                 task["inbox"] = json!(false);
                 self.put(&format!("t:{id}"), task);
             }
-            Action::Finish { id } => {
-                let mut t = self.task(&id)?;
-                if t["done"].is_null() {
-                    self.baseline(&d, false)?;
-                    for (k, x) in self.timers()? {
-                        if x["task"] == id {
-                            self.end(&k, x)
-                        }
-                    }
-                    t["done"] = json!(self.at);
-                    t["doneDay"] = json!(d);
-                    t["inbox"] = json!(false);
-                    if let Some(rid) = t["routine"].as_str() {
-                        let rk = format!("routine:{rid}");
-                        let mut r = self.get(&rk)?;
-                        if r["policy"] == "after" {
-                            let next = date(&d)?
-                                .checked_add_days(Days::new(n(&r["every"]).clamp(1, 36500) as u64))
-                                .context("Invalid interval")?;
-                            r["next"] = json!(next.to_string());
-                            self.put(&rk, r);
-                        }
-                    }
-                } else {
-                    t["done"] = V::Null;
-                    t["doneDay"] = V::Null;
-                }
-                self.put(&format!("t:{id}"), t);
-            }
+            Action::Finish { id } => self.finish(id, &d, true)?,
+            Action::Review { value } => self.submit_review(value, &d)?,
             Action::Timer {
                 id,
                 mode,

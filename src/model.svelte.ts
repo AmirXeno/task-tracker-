@@ -4,6 +4,16 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 export type Row = Record<string, any>;
 export type Task = Row & { id: string; title: string };
 export type Cmd =
+  | {
+      type: "correct";
+      key: string;
+      minutes: number;
+      day: string;
+      op: string;
+      note: string;
+    }
+  | { type: "allocate"; id: string; day: string; minutes: number }
+  | { type: "review"; value: Row }
   | { type: "occurrence"; id: string; day: string }
   | { type: "resolve"; id: string; local: boolean }
   | { type: "put"; key: string; value: Row }

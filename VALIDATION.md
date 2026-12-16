@@ -21,3 +21,9 @@
 - Verified detection against the existing Windows startup shortcut in read-only mode. The isolated desktop test enabled startup, reopened Settings, checked for exactly one link and disabled it. Windows login has not been tested.
 - The timer regression covers commit retries, rejected commands, silent automatic pauses, manual finishes, completion, expiry, Pomodoro transitions and muted notifications. Native tests suppress external alerts. Verify banner visibility and audible Default and Reminder sounds on the target Windows account.
 - A restart test exposed an early load before database registration. Windows now open after state registration and timer recovery. The repeat run passed including both windows, all 84 appearance states and relaunch.
+
+## Review catch-up and historical corrections
+
+- Compared the ordered pending dates with the legacy planner using a read-only profile. The two sets and ordering matched. The reference test accepts QUESTHUD_REVIEW_REFERENCE_DB and QUESTHUD_EXPECTED_DATES as an ordered JSON array.
+- Rust tests cover a new database, missing and draft dates, days off, skip, a 01:00 prompt with a 04:00 boundary, snooze expiry, atomic outcome validation, independent allocations and time correction history.
+- The synthetic Windows test selected a missing day, entered a note, skipped, reopened and submitted the review. The suite also checked the startup switch, backup, widget and restart. Actual scheduled notification delivery remains a manual check.

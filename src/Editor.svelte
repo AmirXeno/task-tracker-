@@ -35,6 +35,7 @@
         boundary: 4,
         reviewTime: "23:00",
         reviewEnabled: true,
+        reviewEvery: 30,
         notifications: true,
         mode: "stopwatch",
         minutes: 30,
@@ -249,6 +250,41 @@
             <button
               type="button"
               onclick={async () => {
+                if (
+                  manual > 0 &&
+                  (await send({
+                    type: "allocate",
+                    id: v.id,
+                    day: when,
+                    minutes: manual,
+                  }))
+                )
+                  close();
+              }}
+            >
+              Add or update only this day
+            </button>
+            {#each list("a").filter((a) => a.task === v.id && !a.removed && !a.routine) as a}
+              <button
+                type="button"
+                onclick={async () => {
+                  if (
+                    await send({
+                      type: "allocate",
+                      id: v.id,
+                      day: a.day,
+                      minutes: 0,
+                    })
+                  )
+                    close();
+                }}
+              >
+                Remove {a.day} · {a.minutes}m
+              </button>
+            {/each}
+            <button
+              type="button"
+              onclick={async () => {
                 if (await send({ type: "plan", id: v.id, day: "", minutes: 0 }))
                   close();
               }}
@@ -360,6 +396,7 @@
         <label>
           Review time<input type="time" bind:value={v.reviewTime} />
         </label>
+        {@render number("reviewEvery", "Repeat review reminder (min)", 1, 1440)}
         <label>
           <input type="checkbox" bind:checked={v.notifications} /> Local notifications
         </label><label>

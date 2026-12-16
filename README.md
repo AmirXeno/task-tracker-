@@ -14,6 +14,16 @@ A local Windows task manager with a main window, independently filtered floating
 6. Starting a task pauses other running timers by default. Choose parallel timing explicitly for overlapping work. Breaks do not count toward effort. A recovered running interval needs attention. Check it before adding any unrecorded time manually.
 7. First work captures the daily plan. Review the Inbox when useful, record outcomes, leave a note for tomorrow and reschedule carryover manually. Daily capacity uses weekday hours. The default day starts at 04:00. Board reminders follow wall-clock time.
 
+## Catch up on reviews
+
+Open Review and choose a pending date, or use Show all for the full list. Today and the widget also link to pending reviews. The queue includes dates with no task activity from your tracking start onward. Days off are excluded. Snooze delays prompts while keeping the queue visible.
+
+Record an outcome for each open scheduled task or routine. Done completes that task on the selected tracking day. Skip day retains notes and leaves tasks unchanged. Reopen review restores draft status and preserves completed work. The Inbox remains optional. Review covers all projects regardless of workspace filters.
+
+Calendar and Review show time entries. Editing a finished timer converts its full duration to manual minutes and keeps its original intervals in history. Open Settings to check flagged imported time. In task details choose Add or update only this day to split effort across dates.
+
+See [the v4 feature audit](FEATURE-PARITY.md) for restored workflows and remaining gaps.
+
 ## Start with Windows
 
 Open Settings → This computer → Start with Windows. This device-only switch reads the current user's Startup folder on entry and when the main window regains focus. An existing shortcut to this executable counts even if renamed. Enabling reuses it. Disabling removes shortcuts pointing to this executable. A conflicting QuestHUD Next installation or unrelated shortcut with the reserved name requires manual review in shell:startup.
