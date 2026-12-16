@@ -48,7 +48,9 @@ for (const restart of [false, true]) {
       const pages = browser.contexts().flatMap((c) => c.pages());
       p = pages.find(
         (p) =>
-          p.url().includes("tauri.localhost") && !p.url().includes("widget"),
+          p.url().includes("tauri.localhost") &&
+          !p.url().includes("widget") &&
+          !p.url().includes("bell"),
       );
       widget = pages.find((p) => p.url().includes("widget"));
       if (p && widget) break;

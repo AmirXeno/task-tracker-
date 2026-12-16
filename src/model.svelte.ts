@@ -4,6 +4,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 export type Row = Record<string, any>;
 export type Task = Row & { id: string; title: string };
 export type Cmd =
+  | { type: "clearOff"; start: string; end: string }
+  | { type: "reorder"; id: string; before: string }
   | {
       type: "correct";
       key: string;

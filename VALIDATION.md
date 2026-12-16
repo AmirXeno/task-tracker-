@@ -27,3 +27,7 @@
 - Compared the ordered pending dates with the legacy planner using a read-only profile. The two sets and ordering matched. The reference test accepts QUESTHUD_REVIEW_REFERENCE_DB and QUESTHUD_EXPECTED_DATES as an ordered JSON array.
 - Rust tests cover a new database, missing and draft dates, days off, skip, a 01:00 prompt with a 04:00 boundary, snooze expiry, atomic outcome validation, independent allocations and time correction history.
 - The synthetic Windows test selected a missing day, entered a note, skipped, reopened and submitted the review. The suite also checked the startup switch, backup, widget and restart. Actual scheduled notification delivery remains a manual check.
+
+## Audit follow-up smoke checks
+
+The Rust suite reported 20 passes, including overlapping exclusions, restoration, category identity and conflict selection on synthetic v4 merge. Optional external fixtures were not supplied for this run. Three Node tests passed including the workload projection case. Svelte checks and the production frontend build passed. The rollback script was exercised in CheckOnly mode. No live rollback, desktop interaction suite, physical multi-monitor, alert audio or two-device sync test was performed for this follow-up.

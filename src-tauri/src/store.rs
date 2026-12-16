@@ -8,6 +8,14 @@ pub type Rows = BTreeMap<String, V>;
 #[derive(Deserialize, Debug)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Action {
+    ClearOff {
+        start: String,
+        end: String,
+    },
+    Reorder {
+        id: String,
+        before: String,
+    },
     Correct {
         key: String,
         minutes: i64,

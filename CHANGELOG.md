@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add persistent board reminders, partial time-off clearing, occurrence recovery, offline import conflict review and portable rollback verification.
+- Add weekly allocation editing, calendar month navigation, week starts, planning totals, workload and outcome reports.
+- Add widget display and zoom controls, history views, card ordering, archive controls, timer presets and independent time-entry notes.
+
 - Restore pending review dates, task outcomes, skip, reopen, reminder snoozing and repeat intervals.
 - Add historical time corrections, imported duration review and individual day allocations.
 

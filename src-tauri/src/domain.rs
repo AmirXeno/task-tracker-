@@ -101,7 +101,7 @@ impl Edit<'_> {
         let plan: Vec<V> = self
             .list(&format!("a:{d}:"))?
             .into_values()
-            .filter(|v| v["removed"] != true)
+            .filter(|v| v["removed"] != true && v["suppressed"] != true)
             .collect();
         self.put(&k,json!({"day":d,"at":self.at,"plan":plan,"manual":manual,"original":if old.is_null(){json!(plan)}else{old["original"].clone()}}));
         Ok(())
@@ -156,7 +156,11 @@ impl Edit<'_> {
             let mut pending = String::new();
             if policy == "consolidate" || policy == "after" {
                 for (k, t) in self.list("t:")? {
-                    if t["routine"] == id && t["done"].is_null() && t["archived"] != true {
+                    if t["suppressed"] != true
+                        && t["routine"] == id
+                        && t["done"].is_null()
+                        && t["archived"] != true
+                    {
                         pending = k[2..].to_string();
                         break;
                     }
@@ -183,7 +187,7 @@ impl Edit<'_> {
                         );
                     } else if self.get(&format!("occ:{id}:{ds}"))?.is_null() {
                         let title = &r["title"];
-                        self.put(&format!("t:{tk}"),json!({"title":title,"column":"Ready","board":"main","routine":id,"occurrence":ds,"habit":policy=="habit","estimate":r["minutes"],"project":r["project"],"created":self.at}));
+                        self.put(&format!("t:{tk}"),json!({"title":title,"column":"Ready","board":"main","routine":id,"occurrence":ds,"habit":policy=="habit","category":r["category"],"estimate":r["minutes"],"project":r["project"],"created":self.at}));
                         self.put(&format!("occ:{id}:{ds}"), json!({"task":tk}));
                         self.put(
                             &format!("a:{ds}:{tk}"),
@@ -199,6 +203,82 @@ impl Edit<'_> {
         }
         Ok(())
     }
+    fn reconcile_off(&mut self, old: Rows, today: &str) -> Result<()> {
+        let off = self.list("off:")?;
+        let covered = |rows: &Rows, day: &str| {
+            rows.values()
+                .any(|o| o["removed"] != true && text(&o["start"]) <= day && text(&o["end"]) >= day)
+        };
+        let logs = self.list("s:")?;
+        let timers = self.timers()?;
+        for (k, mut t) in self.list("t:")? {
+            let ds = text(&t["occurrence"]).to_owned();
+            if ds.is_empty() || t["manual"] == true || !t["done"].is_null() {
+                continue;
+            }
+            let id = &k[2..];
+            let hide = covered(&off, &ds)
+                && !logs
+                    .values()
+                    .chain(timers.values())
+                    .any(|x| x["task"] == id && x["removed"] != true);
+            if hide != (t["suppressed"] == true) {
+                t["suppressed"] = json!(hide);
+                self.put(&k, t);
+                let ak = format!("a:{ds}:{id}");
+                let mut a = self.get(&ak)?;
+                if a.is_object() {
+                    a["suppressed"] = json!(hide);
+                    self.put(&ak, a)
+                }
+            }
+        }
+        let templates = self.list("routine:")?;
+        let mut seen = std::collections::HashSet::new();
+        for o in old.values().filter(|o| o["removed"] != true) {
+            let mut d = date(text(&o["start"]))?;
+            let end = date(text(&o["end"]))?.min(date(today)?);
+            ensure!((end - d).num_days() < 36525, "Time off range too long");
+            while d <= end {
+                let ds = d.to_string();
+                if !covered(&off, &ds) && seen.insert(d) {
+                    for (k, r) in &templates {
+                        let id = &k[8..];
+                        if r["state"] != "active"
+                            || (if r["policy"] == "after" {
+                                ds.as_str() < r["next"].as_str().unwrap_or(text(&r["start"]))
+                            } else {
+                                !due(r, d)
+                            })
+                            || !self.get(&format!("occ:{id}:{ds}"))?.is_null()
+                        {
+                            continue;
+                        }
+                        if matches!(text(&r["policy"]), "after" | "consolidate")
+                            && self.list("t:")?.values().any(|x| {
+                                x["suppressed"] != true
+                                    && x["routine"] == id
+                                    && x["done"].is_null()
+                                    && x["archived"] != true
+                            })
+                        {
+                            continue;
+                        }
+                        self.execute(Action::Occurrence {
+                            id: id.into(),
+                            day: ds.clone(),
+                        })?;
+                        let tk = format!("t:occ-{id}-{ds}");
+                        let mut task = self.get(&tk)?;
+                        task["manual"] = json!(false);
+                        self.put(&tk, task);
+                    }
+                }
+                d = d.succ_opt().context("Date overflow")?;
+            }
+        }
+        Ok(())
+    }
     pub fn execute(&mut self, a: Action) -> Result<()> {
         let prefs = self.get("prefs:general")?;
         let d = day(
@@ -206,6 +286,63 @@ impl Edit<'_> {
             prefs["boundary"].as_i64().unwrap_or(4).clamp(0, 23),
         );
         match a {
+            Action::ClearOff { start, end } => {
+                let lo = date(&start)?;
+                let hi = date(&end)?;
+                ensure!(lo <= hi, "Invalid time off range");
+                let old = self.list("off:")?;
+                for (k, o) in &old {
+                    if o["removed"] == true
+                        || text(&o["start"]) > end.as_str()
+                        || text(&o["end"]) < start.as_str()
+                    {
+                        continue;
+                    }
+                    let mut removed = o.clone();
+                    removed["removed"] = json!(true);
+                    self.put(k, removed);
+                    for (field, edge) in [("end", lo.pred_opt()), ("start", hi.succ_opt())] {
+                        let mut piece = o.clone();
+                        let id = uid();
+                        piece["id"] = json!(id);
+                        piece["uid"] = json!(id);
+                        piece[field] = json!(edge.context("Date overflow")?.to_string());
+                        if text(&piece["start"]) <= text(&piece["end"]) {
+                            self.put(&format!("off:{id}"), piece)
+                        }
+                    }
+                }
+                self.reconcile_off(old, &d)?;
+            }
+            Action::Reorder { id, before } => {
+                let t = self.task(&id)?;
+                let dest = self.task(&before)?;
+                ensure!(
+                    t["board"] == dest["board"]
+                        && t["column"] == dest["column"]
+                        && t["done"].is_null()
+                        && dest["done"].is_null(),
+                    "Choose an open card in this column"
+                );
+                let mut cards: Vec<_> = self
+                    .list("t:")?
+                    .into_iter()
+                    .filter(|(_, x)| {
+                        x["board"] == t["board"]
+                            && x["column"] == t["column"]
+                            && x["done"].is_null()
+                    })
+                    .collect();
+                cards.sort_by_key(|(_, x)| x["order"].as_i64().unwrap_or(n(&x["created"])));
+                let i = cards.iter().position(|(k, _)| k[2..] == id).unwrap();
+                let j = cards.iter().position(|(k, _)| k[2..] == before).unwrap();
+                let item = cards.remove(i);
+                cards.insert(j, item);
+                for (rank, (k, mut x)) in cards.into_iter().enumerate() {
+                    x["order"] = json!(rank);
+                    self.put(&k, x)
+                }
+            }
             Action::Allocate { id, day, minutes } => {
                 let mut t = self.task(&id)?;
                 date(&day)?;
@@ -238,7 +375,14 @@ impl Edit<'_> {
             } => {
                 let mut x = self.get(&key)?;
                 ensure!(x.is_object(), "Missing time record");
-                if key.starts_with("completion:") && x["legacy"] == true {
+                if op == "note" {
+                    ensure!(
+                        (key.starts_with("completion:") && x["legacy"] == true)
+                            || (key.starts_with("s:") && x["status"] == "finished"),
+                        "Select a finished entry"
+                    );
+                    x["note"] = json!(note);
+                } else if key.starts_with("completion:") && x["legacy"] == true {
                     ensure!(
                         (0..=1000000).contains(&minutes)
                             && matches!(op.as_str(), "accept" | "edit"),
@@ -290,9 +434,23 @@ impl Edit<'_> {
                 let r = self.get(&format!("routine:{id}"))?;
                 ensure!(r["title"].is_string(), "Unknown template");
                 let occ = format!("occ:{id}:{day}");
-                ensure!(self.get(&occ)?.is_null(), "An occurrence already exists");
+                ensure!(r["state"] != "archived", "Template archived");
+                if let Some(tid) = self.get(&occ)?["task"].as_str() {
+                    let mut t = self.task(tid)?;
+                    ensure!(t["suppressed"] == true, "An occurrence already exists");
+                    t["suppressed"] = json!(false);
+                    t["manual"] = json!(true);
+                    self.put(&format!("t:{tid}"), t);
+                    let ak = format!("a:{day}:{tid}");
+                    let mut a = self.get(&ak)?;
+                    if a.is_object() {
+                        a["suppressed"] = json!(false);
+                        self.put(&ak, a)
+                    }
+                    return Ok(());
+                }
                 let tk = format!("occ-{id}-{day}");
-                self.put(&format!("t:{tk}"),json!({"title":r["title"],"column":"Ready","board":"main","routine":id,"occurrence":day,"manual":true,"habit":r["policy"]=="habit","estimate":r["minutes"],"project":r["project"],"created":self.at}));
+                self.put(&format!("t:{tk}"),json!({"title":r["title"],"column":"Ready","board":"main","routine":id,"occurrence":day,"manual":true,"category":r["category"],"habit":r["policy"]=="habit","estimate":r["minutes"],"project":r["project"],"created":self.at}));
                 self.put(&occ, json!({"task":tk}));
                 self.put(
                     &format!("a:{day}:{tk}"),
@@ -319,7 +477,20 @@ impl Edit<'_> {
             }
             Action::Put { key, value } => {
                 let generate = key.starts_with("routine:");
+                let off = key.starts_with("off:");
+                let old = if off {
+                    ensure!(
+                        date(text(&value["start"]))? <= date(text(&value["end"]))?,
+                        "Invalid time off"
+                    );
+                    self.list("off:")?
+                } else {
+                    Rows::new()
+                };
                 put_record(self, key, value)?;
+                if off {
+                    self.reconcile_off(old, &d)?
+                }
                 if generate {
                     self.generate(&d)?
                 }

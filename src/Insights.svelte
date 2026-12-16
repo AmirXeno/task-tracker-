@@ -11,6 +11,9 @@
     type Task,
     type Row,
   } from "./model.svelte";
+  import Month from "./Month.svelte";
+  import DayActions from "./DayActions.svelte";
+  import { forecast } from "./planning";
   import { totals } from "./report";
   import TimeEntry from "./TimeEntry.svelte";
   import { onDestroy } from "svelte";
@@ -129,7 +132,9 @@
     ),
   );
   let historical = $derived(
-    list("a").filter((a) => !a.removed || a.day < a.rescheduledOn),
+    list("a").filter(
+      (a) => !a.suppressed && (!a.removed || a.day < a.rescheduledOn),
+    ),
   );
   let scheduled = $derived(
     filtered.filter(
@@ -142,6 +147,37 @@
   let expanded = $state(false),
     saving = $state(false);
   let clock = $derived(read("prefs:reviewClock"));
+  const actual = (t: Row) =>
+    t.legacyOnly
+      ? t.ms || 0
+      : logs
+          .filter((l) => l.task === t.id)
+          .reduce((n, l) => n + (l.elapsed || 0), 0);
+  let overruns = $derived(
+    done.filter((t) => t.estimate > 0 && actual(t) > t.estimate * 60000),
+  );
+  let categories = $derived([
+    ...new Set(
+      [...filtered, ...logs, ...done].map(
+        (x) => x.category || read("t:" + x.task).category || "",
+      ),
+    ),
+  ]);
+  let outlook = $derived(
+    forecast(
+      Array.from({ length: 7 }, (_, i) => shift(today, i + 1)),
+      today,
+      list("routine").filter(
+        (r) =>
+          (!filter || r.project === filter) &&
+          (!category || r.category === category),
+      ),
+      filtered,
+      list("off"),
+      plans.filter((a) => ids.has(a.task)),
+      read("prefs:general"),
+    ),
+  );
   function choose(d: string) {
     if (page === "Review") reviewDay = d;
     else day = d;
@@ -367,6 +403,59 @@
         </div>{/each}
     </div>
   </div>
+  <h2>Categories · selected range</h2>
+  {#each categories as cat}
+    {@const scoped = logs.filter(
+      (l) => (read("t:" + l.task).category || l.category || "") === cat,
+    )}
+    <div class="pair">
+      {read("category:" + cat).title || "Uncategorized"}<span>
+        {done.filter((t) => (t.category || "") === cat).length} done · {fmt(
+          totals(
+            scoped,
+            edge(first),
+            edge(shift(last, 1)),
+            first,
+            last,
+            Date.now(),
+          ).total,
+        )}
+      </span>
+    </div>
+  {/each}
+  <h2>Routine outcomes · selected range</h2>
+  {#each list("routine") as r}
+    {@const occurrences = filtered.filter(
+      (t) => t.routine === r.id && inRange(t.occurrence),
+    )}
+    {@const missed = list("miss").filter(
+      (m) => m.routine === r.id && ids.has(m.task) && inRange(m.day),
+    )}
+    {#if occurrences.length || missed.length}<div class="pair">
+        {r.title}<span>
+          {occurrences.filter((t) => t.done).length} done · {occurrences.filter(
+            (t) => !t.done && !t.archived,
+          ).length} open · {occurrences.filter((t) => !t.done && t.archived)
+            .length} archived · {missed.length} consolidated
+        </span>
+      </div>{/if}
+  {/each}
+  <h2>Upcoming workload · next 7 days</h2>
+  {#each outlook as l}<div class="pair">
+      {l.day}{l.holiday ? " · Off" : ""}<span>
+        {duration(l.booked)} booked + {duration(l.projected)} routines{l.capacity ===
+        null
+          ? ""
+          : " / " + duration(l.capacity) + " capacity"}{l.capacity !== null &&
+        l.total > l.capacity
+          ? " · Over capacity"
+          : ""}
+      </span>
+    </div>{/each}
+  <h2>Over estimate · {overruns.length} completed</h2>
+  {#each overruns as t}<div class="pair">
+      {t.title}<b>+{fmt(actual(t) - t.estimate * 60000)}</b>
+    </div>{/each}
   <h2>Completed tasks · estimated vs actual</h2>
   {#each done as t}<div class="pair">
       {t.title}<span>
@@ -380,6 +469,14 @@
       </span>
     </div>{/each}
 {:else}
+  {#if page === "Calendar"}<Month
+      {selected}
+      {choose}
+      plans={historical.filter((a) => ids.has(a.task))}
+      tasks={filtered}
+      {today}
+      {dueDays}
+    /><DayActions day={selected} {today} />{/if}
   <div class="split">
     <div>
       <h2>Day plan</h2>

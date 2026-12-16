@@ -19,3 +19,19 @@
 ## Stop conditions
 
 Stop on mismatched counts or duration, unknown schema, stale backup, lost draft, unintended duplicate recurrence, visible flicker or unreadable data. Keep evidence and recover forward. Never upload an older profile over newer remote work.
+
+## Merge an older export
+
+Use Settings → Create backup and Export history. Disconnect sync and finish overlapping timers. Select Merge v4 JSON with a trusted copy from the same history. A safety snapshot is created before conversion. Import v4 JSON and Restore SQLite still require a fresh profile.
+
+Merge stages the file separately. It adds missing rows, keeps device preferences and records conflicting alternatives under Settings. Choose Keep current record or Restore alternative for each. If the current record changed again, compare manually. Identical files are ignored on repeat. A changed export needs stable IDs. Legacy categories without UIDs use the previous numeric identity when unambiguous. Ambiguous active timers abort the transaction. Compare counts, linked tasks, routine dates and time totals before reconnecting. To undo, use the pre-merge snapshot in a clean profile as described above.
+
+## Verify and roll back a portable Next build
+
+Create a database backup first. Use a known compatible previous executable and its previously recorded SHA256. A digest from an untrusted download is insufficient. Run this from the source checkout, substituting your actual paths and trusted digest.
+
+~~~powershell
+./scripts/rollback.ps1 -Previous 'D:\QuestHUD\prior.exe' -Target 'D:\QuestHUD\QuestHUD-Next.exe' -Sha256 $trustedHash -CheckOnly
+~~~
+
+After verification, choose Pause timers and quit from the tray. Repeat without -CheckOnly. The script rechecks the digest, replaces only the portable binary and saves the displaced executable beside it. Keep the printed path and checksum to reverse the swap. Restart and check recent history. This does not migrate or replace SQLite or change startup shortcuts. Use a compatible profile snapshot if a newer schema prevents launch.

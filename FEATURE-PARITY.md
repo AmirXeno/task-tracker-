@@ -17,16 +17,16 @@ Compared the v4 README, planner-core.js command handlers, panel.js and HUD workf
 
 Task and board editing, categories, project links, checklists, deadlines, estimates, pause and resume, concurrent timers, expiry, extensions, manual logs, tracking boundaries, overlapping effort totals, recurring schedules, daily notes, availability, backups, startup and the independent tray widget are present. Their detailed controls differ. The timer, migration, startup and desktop checks are described in VALIDATION.md.
 
-## Remaining work by impact
+## Audit follow-up
 
-| Priority | Legacy behaviour still missing or partial | Acceptance check |
+| Workflow | Implemented | Manual checks still useful |
 |---|---|---|
-| High | Board alerts use Windows notifications. The old persistent alert window had Open board, ten-minute snooze, dismissal, repeat audio, preview and stale-alert recovery. | Test sign-in, sleep, midnight, overlapping reminders and a dirty editor. |
-| High | Clearing part of overlapping time-off ranges, retrospective suppression and restoring eligible routine occurrences are incomplete. Manual routine creation in the UI is limited to today. | Split overlapping ranges, verify historical work and check exactly one eligible occurrence per date. |
-| High | Fresh-profile import and full backups exist. Legacy merge, selective conflict handling on import and verified code rollback require separate work. | Restore into a spare profile and reconcile every post-cutover change before switching. |
-| Medium | Calendar uses day navigation. Month grid, weekly allocation matrix, upcoming routine capacity forecasts, configurable week start and planning rollups are incomplete. | Compare a week across a month boundary, including holidays and unmaterialized routines. |
-| Medium | Widget zoom, dedicated completed/session lenses, monitor placement menu, reset shortcuts and direct category controls differ from v4. | Test recovery after disconnecting a scaled secondary monitor. |
-| Medium | Manual ordering within one column, entity archive controls, routine archiving, historical entry notes and session presets need further parity checks or UI work. | Reorder, archive and restore without losing assignments, history or session defaults. |
-| Medium | Analytics include effort, overlap and progress. Category breakdowns, projected workload, detailed routine outcomes and estimate overrun reports remain partial. | Compare a fixed data set across ranges and filters. |
+| Board reminder | Separate persistent window, open Board, ten-minute snooze and repeat sound, dismissal, preview and stale schedule detection. | Test sign-in, sleep, midnight, the active window and an unsaved editor. |
+| Time off | Split all overlapping ranges, suppress untouched automatic occurrences and restore eligible days. Add a past occurrence from Calendar. | Check an edited schedule across a holiday. Automatic restoration uses the current schedule. |
+| Recovery | Offline v4 merge with safety backup, per-record alternatives and a verified portable rollback script. | Rehearse on a disposable profile before merging important data. See RECOVERY.md. |
+| Planning | Month navigation, editable weekly allocation grid, configurable first weekday, capacity forecast and linked progress. | Compare across month boundaries and a week with time off. |
+| Widget | Category filtering, Completed and Sessions, zoom, display choices and reset from tray or keyboard. | Disconnect a scaled secondary display and reset. Tray display choices are populated at launch. |
+| Editing | Move open cards within a column, archive and restore planning records and routines, save notes without changing time and select countdown presets. | Check linked archived items in both windows. |
+| Analytics | Category effort, seven-day outlook, routine outcomes and overruns for completed work. | Compare filtered dates with exported history. Effort can overlap. Forecasts assume open work stays open. |
 
 RPG rewards, levels and quest terminology were intentionally retired. New workspaces, configurable palettes, Pomodoro and optional encrypted synchronization remain independent of legacy compatibility.

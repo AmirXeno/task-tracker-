@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Planner from "./Planner.svelte";
+  import DayActions from "./DayActions.svelte";
   import Startup from "./Startup.svelte";
   import TimeEntry from "./TimeEntry.svelte";
   import { invoke } from "@tauri-apps/api/core";
@@ -118,8 +120,12 @@
     ),
     theme = $derived(appearance.palette || defaults[layout]),
     mode = $derived(appearance.mode || "dark");
-  let tasks = $derived(list("t").sort(boardOrder)),
-    plans = $derived(list("a").filter((x) => !x.removed)),
+  let tasks = $derived(
+      list("t")
+        .filter((t) => !t.suppressed)
+        .sort(boardOrder),
+    ),
+    plans = $derived(list("a").filter((x) => !x.removed && !x.suppressed)),
     timers = $derived(list("timer").filter((x) => x.status !== "finished")),
     projects = $derived(list("project")),
     inbox = $derived(tasks.filter((x) => x.inbox && !x.done && !x.archived));
@@ -160,17 +166,19 @@
     ),
   );
   let shown = $derived(
-    page === "Inbox"
-      ? inbox
-      : page === "Today"
-        ? daily
-        : page === "Archive"
-          ? tasks.filter((t) => t.archived)
-          : page === "Timers"
-            ? tasks.filter((t) => timers.some((x) => x.task === t.id))
-            : page === "Board"
-              ? items.filter((t) => !t.inbox && t.board === board.id)
-              : items,
+    page === "Completed"
+      ? items.filter((t) => t.done).sort((a, b) => b.done - a.done)
+      : page === "Inbox"
+        ? items.filter((t) => t.inbox && !t.done)
+        : page === "Today"
+          ? daily
+          : page === "Archive"
+            ? tasks.filter((t) => t.archived)
+            : page === "Timers"
+              ? items.filter((t) => timers.some((x) => x.task === t.id))
+              : page === "Board"
+                ? items.filter((t) => !t.inbox && t.board === board.id)
+                : items,
   );
   let selected = $derived(
       shown.find((x) => x.id === chosen) ??
@@ -241,6 +249,7 @@
     selectPage("Review");
   }
   onMount(() => {
+    if (!widget) void listen("open-board", () => selectPage("Board"));
     if (!widget) void listen("open-review", () => openReview(dueDays[0]));
     void init().then(() => {
       welcome = !widget && !read("layout:default").layout;
@@ -280,6 +289,7 @@
           columns: ["Backlog", "Ready", "In progress", "Waiting", "Done"],
           checklist: [],
         };
+    if (k === "off" && t && !draft.title) draft.title = t.label || "Time off";
     was = JSON.stringify(read(k + ":" + draft.id));
     await show("editor");
   }
@@ -367,7 +377,25 @@
     }
     void update(t, { column: col, inbox: false });
   }
+  let displays = $state<string[]>([]);
+  async function resetWidget() {
+    await win("place:reset");
+    await setting("zoom", 100);
+    collapsed = false;
+  }
+  function rank(t: Task, step: number) {
+    const col = shown.filter(
+      (x) => !x.done && x.board === t.board && x.column === t.column,
+    );
+    const other = col[col.indexOf(t) + step];
+    if (other) void send({ type: "reorder", id: t.id, before: other.id });
+  }
   function key(e: KeyboardEvent) {
+    if (widget && e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "r") {
+      e.preventDefault();
+      void resetWidget();
+      return;
+    }
     if (e.isComposing || e.repeat) return;
     if (modal || welcome) return;
     if (
@@ -524,6 +552,11 @@
         {t.priority === "High" ? " · High" : ""}
       </small>
     </button>
+    {#if card && !t.done}<button title="Move up" onclick={() => rank(t, -1)}>
+        ↑
+      </button><button title="Move down" onclick={() => rank(t, 1)}>
+        ↓
+      </button>{/if}
     {#if t.estimate && !widget}<small>{duration(t.estimate)}</small>{/if}
     {#if x.status && x.status !== "finished"}<span class="time">
         {clock(x.status === "break" ? x.until - time : elapsed(x, time))}
@@ -595,6 +628,7 @@
   data-theme={theme}
   data-layout={layout}
   style:--radius={(appearance.radius ?? (layout === "Carbon" ? 5 : 15)) + "px"}
+  style:zoom={widget ? (settings.zoom || 100) / 100 : 1}
   style:opacity={widget ? (settings.opacity || 100) / 100 : 1}
 >
   {#if !model.ready}<div class="center">
@@ -658,7 +692,7 @@
           value={page}
           onchange={(e) => selectPage(e.currentTarget.value)}
         >
-          {#each ["Today", "Inbox", "All tasks", "Timers"] as v}<option>
+          {#each ["Today", "Inbox", "All tasks", "Timers", "Completed", "Sessions"] as v}<option>
               {v}
             </option>{/each}
         </select>
@@ -672,14 +706,48 @@
             >
               {p.title}
             </option>{/each}
-        </select><button title="Appearance" onclick={() => show("style")}>
+        </select><button
+          title="Appearance"
+          onclick={() => {
+            show("style");
+            void invoke<string[]>("monitors")
+              .then((x) => (displays = x))
+              .catch(() => {});
+          }}
+        >
           <Settings2 size={16} />
         </button>
       </div>
+      <select
+        aria-label="Widget category"
+        value={settings.category || ""}
+        onchange={(e) => setting("category", e.currentTarget.value)}
+      >
+        <option value="">
+          All categories
+        </option>{#each list("category").filter((x) => !x.archived) as c}<option
+            value={c.id}
+          >
+            {c.title}
+          </option>{/each}
+      </select>
       <div class="scroll">
-        {#each shown as t (t.id)}{@render task(t)}{:else}<p>
-            Nothing here yet.
-          </p>{/each}
+        {#if page === "Sessions"}
+          {#each list("s")
+            .filter((s) => !s.removed && items.some((t) => t.id === s.task))
+            .sort((a, b) => (b.ended || b.createdAt || b.started || Date.parse(b.day) || 0) - (a.ended || a.createdAt || a.started || Date.parse(a.day) || 0)) as s (s.id)}{@const sessionDay =
+              s.day ||
+              tracking(
+                s.ended || s.createdAt || s.started || Date.now(),
+                prefs.boundary ?? 4,
+              )}<small>{sessionDay}</small><TimeEntry
+              entry={s}
+              day={sessionDay}
+            />{:else}<p>No sessions yet.</p>{/each}
+        {:else}
+          {#each shown as t (t.id)}{@render task(t)}{:else}<p>
+              Nothing here yet.
+            </p>{/each}{/if}
       </div>
       {@render addBox()}{/if}
   {:else}
@@ -954,6 +1022,11 @@
                 </div>{/if}
             </div>{/if}
         {:else if page === "Planning" || page === "Routines"}
+          {#if page === "Planning"}<Planner
+              {tasks}
+              {plans}
+              {today}
+            />{:else}<DayActions day={today} {today} range />{/if}
           {#each page === "Planning" ? ["period", "goal", "project", "milestone", "category"] : ["routine", "off"] as group}
             <div class="inline headrow">
               <h2 class="grow">
@@ -965,7 +1038,7 @@
               </h2>
               <button onclick={() => edit(group)}>+ New</button>
             </div>
-            {#each list(group).filter((x) => !x.removed) as p (p.id)}<article>
+            {#each list(group).filter((x) => !x.removed && !x.archived && x.state !== "archived") as p (p.id)}<article>
                 <button class="grow taskname" onclick={() => edit(group, p)}>
                   <strong>{p.title || p.label || p.start}</strong><small>
                     {p.policy ||
@@ -974,7 +1047,16 @@
                     {p.start || ""}
                     {p.end || ""}
                   </small>
-                </button>{#if group === "off"}<button
+                </button>{#if group !== "off"}<button
+                    onclick={() =>
+                      put(group + ":" + p.id, {
+                        ...p,
+                        archived: true,
+                        ...(group === "routine" ? { state: "archived" } : {}),
+                      })}
+                  >
+                    Archive
+                  </button>{/if}{#if group === "off"}<button
                     onclick={() => put("off:" + p.id, { ...p, removed: true })}
                   >
                     Remove time off
@@ -995,6 +1077,24 @@
                     {p.state === "active" ? "Pause" : "Resume"}
                   </button>{/if}
               </article>{/each}
+            {#if group !== "off" && list(group).some((x) => x.archived || x.state === "archived")}<details>
+                <summary>
+                  Archived · {group}
+                </summary>{#each list(group).filter((x) => x.archived || x.state === "archived") as x}<article>
+                    {x.title}<button
+                      onclick={() =>
+                        put(group + ":" + x.id, {
+                          ...x,
+                          archived: false,
+                          ...(group === "routine"
+                            ? { state: "paused", last: today }
+                            : {}),
+                        })}
+                    >
+                      Restore{group === "routine" ? " paused" : ""}
+                    </button>
+                  </article>{/each}
+              </details>{/if}
           {/each}
         {:else if page === "Settings"}
           <h2>This computer</h2>
@@ -1029,10 +1129,12 @@
           <h2>Data and recovery</h2>
           <p>
             Backups and exports contain private information. Import and restore
-            require a fresh profile. A safety copy is created first.
+            require a fresh profile. Merge adds missing records and keeps your
+            local version of conflicts until you choose below. Disconnect sync
+            first. A safety copy is created first.
           </p>
           <div class="inline wrap">
-            {#each [["backup", "Create backup"], ["export", "Export history"], ["import", "Import v4 JSON"], ["restore", "Restore SQLite"]] as a}<button
+            {#each [["backup", "Create backup"], ["export", "Export history"], ["import", "Import v4 JSON"], ["merge", "Merge v4 JSON"], ["restore", "Restore SQLite"]] as a}<button
                 onclick={() => fileAction(a[0])}
               >
                 {a[1]}
@@ -1162,7 +1264,22 @@
             appearanceChange("radius", Number(e.currentTarget.value))}
         />
       </label>
-      {#if widget}<label>
+      {#if widget}
+        <label>
+          Zoom · {settings.zoom || 100}%<input
+            type="range"
+            min="75"
+            max="150"
+            step="5"
+            value={settings.zoom || 100}
+            onchange={(e) => setting("zoom", Number(e.currentTarget.value))}
+          />
+        </label>
+        <button onclick={resetWidget}>Reset widget · Ctrl+Shift+R</button>
+        {#each displays as name, i}<button onclick={() => win("place:" + i)}>
+            Move to {name}
+          </button>{/each}
+        <label>
           Opacity<input
             type="range"
             min="40"

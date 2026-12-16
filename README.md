@@ -1,6 +1,6 @@
 # QuestHUD Next · 0.1.0 Windows pilot
 
-A local Windows task manager with a main window, independently filtered floating widget and tray. No account is needed. This pilot runs beside the Python/Qt QuestHUD installation. Its separate profile starts empty. It does not register for startup or replace an existing shortcut.
+A local Windows task manager with a main window, independently filtered floating widget and tray. No account is needed. This pilot runs beside the Python/Qt QuestHUD installation. Its separate profile starts empty. Start with Windows is optional and detects existing shortcuts.
 
 [Set up the optional sync server](sync/SETUP.md) · [Database schema](sync/supabase.sql) · [Access checks](sync/verify.sql)
 
@@ -22,7 +22,16 @@ Record an outcome for each open scheduled task or routine. Done completes that t
 
 Calendar and Review show time entries. Editing a finished timer converts its full duration to manual minutes and keeps its original intervals in history. Open Settings to check flagged imported time. In task details choose Add or update only this day to split effort across dates.
 
-See [the v4 feature audit](FEATURE-PARITY.md) for restored workflows and remaining gaps.
+## Planning and history
+
+- In Planning, enter minutes in a weekly cell. Clear a regular allocation to remove it. Choose the week start and daily capacity under Settings → Timers, reminders & keys. Open Planning progress for linked totals.
+- Calendar shows the month, daily counts and review status. Pick a date to add a routine or clear time off. Use Routines to clear a range across overlapping periods. Restored templates start paused.
+- Move open board cards with the up and down arrows. Choose a countdown preset in task details. Save note only keeps timer intervals intact.
+- Widget appearance controls zoom and placement. Ctrl+Shift+R resets the focused widget. The tray can recover a hidden or inaccessible widget. Completed and Sessions respect the widget filters.
+- Board reminders have their own preview in Settings. A live reminder repeats every ten minutes until opened, dismissed or expired. Snooze hides it for ten minutes. Preview does not schedule another reminder.
+- Analytics groups effort by category and shows routine outcomes and overruns for selected dates. The seven-day outlook starts tomorrow and combines allocations with estimated routine minutes. For schedules dependent on completion, only the next unblocked occurrence is projected.
+
+See [the v4 feature audit](FEATURE-PARITY.md) for coverage and manual checks.
 
 ## Start with Windows
 

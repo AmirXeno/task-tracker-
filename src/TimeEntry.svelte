@@ -44,6 +44,7 @@
         {legacy ? "Check time" : "Edit time"}
       </button>{/if}
   </div>
+  {#if entry.note}<p dir="auto">{entry.note}</p>{/if}
   {#if open}
     {#if !legacy && entry.ranges?.length}<p>
         Saving replaces the entire timer with a manual entry on the chosen date.
@@ -66,9 +67,8 @@
           bind:value={minutes}
         />
       </label>
-      {#if !legacy}<label>
-          Note<input dir="auto" bind:value={note} />
-        </label>{/if}
+      <label>Note<input dir="auto" bind:value={note} /></label>
+      <button onclick={() => apply("note")}>Save note only</button>
       <button
         disabled={!Number.isInteger(minutes) || minutes < 0}
         onclick={() => apply("edit")}

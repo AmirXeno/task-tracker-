@@ -35,6 +35,19 @@
         "decorations": false,
         "alwaysOnTop": true,
         "skipTaskbar": true
+      },
+      {
+        "label": "bell",
+        "title": "QuestHUD reminder",
+        "url": "index.html?bell",
+        "create": false,
+        "visible": false,
+        "center": true,
+        "width": 430,
+        "height": 210,
+        "resizable": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true
       }
     ],
     "security": {
@@ -43,13 +56,8 @@
   },
   "bundle": {
     "active": true,
-    "targets": [
-      "nsis"
-    ],
-    "icon": [
-      "icons/icon.ico",
-      "icons/icon.png"
-    ],
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico", "icons/icon.png"],
     "windows": {
       "webviewInstallMode": {
         "type": "offlineInstaller"

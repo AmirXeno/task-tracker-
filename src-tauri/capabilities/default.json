@@ -1,10 +1,7 @@
 {
   "identifier": "desktop",
   "description": "Local windows only",
-  "windows": [
-    "main",
-    "widget"
-  ],
+  "windows": ["main", "widget", "bell"],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",

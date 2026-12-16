@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod alerts;
 mod cloud;
+mod desktop;
 mod domain;
 mod migrate;
 mod reviews;
@@ -55,6 +56,12 @@ fn dispatch(state: State<Db>, app: AppHandle, request: Request) -> Result<Update
 #[tauri::command]
 fn window_action(app: AppHandle, action: String) -> Result<(), String> {
     match action.as_str() {
+        op @ ("later" | "dismiss" | "open" | "preview") => {
+            desktop::respond(&app, op).map_err(|e| e.to_string())?
+        }
+        op if op.starts_with("place:") => {
+            desktop::place(&app, &op[6..]).map_err(|e| e.to_string())?
+        }
         "review" => {
             present(&app, "main");
             let _ = app.emit_to("main", "open-review", ());
@@ -148,15 +155,16 @@ async fn archive(app: AppHandle, window: WebviewWindow, kind: String) -> Result<
  let events:Vec<String>=c.prepare("SELECT json_object('rev',rev,'at',at,'patch',json(patch)) FROM events ORDER BY rev")?.query_map([],|r|r.get(0))?.collect::<rusqlite::Result<_>>()?;
  let history=events.iter().map(|s|serde_json::from_str::<V>(s)).collect::<serde_json::Result<Vec<_>>>()?;
  std::fs::write(&path,serde_json::to_vec(&json!({"version":1,"snapshot":snapshot(&c)?,"history":history}))?)?;return Ok(path.display().to_string())}
- ensure!(kind=="import"||kind=="restore","Invalid operation");
- let file=app.dialog().file().add_filter("QuestHUD",&[if kind=="import"{"json"}else{"sqlite"}]).blocking_pick_file().context("No file selected")?.into_path()?;
+ ensure!(kind=="import"||kind=="merge"||kind=="restore","Invalid operation");
+ let file=app.dialog().file().add_filter("QuestHUD",&[if kind!="restore"{"json"}else{"sqlite"}]).blocking_pick_file().context("No file selected")?.into_path()?;
  let lock=app.state::<cloud::SyncLock>();
  let _guard=lock.0.try_lock().map_err(|_|anyhow::anyhow!("Sync busy. Retry later."))?;
  ensure!(cloud::disconnected(),"Disconnect sync before importing or restoring.");
  let mut c=db(&state)?;backup(&c,&safety)?;
- let out=if kind=="import"{
+ let out=if kind!="restore"{
  ensure!(file.metadata()?.len()<128*1024*1024,"File is too large");
- migrate::convert(&mut c,&std::fs::read(file)?)?
+ let raw=std::fs::read(file)?;
+ if kind=="merge"{desktop::merge(&mut c,&raw)?}else{migrate::convert(&mut c,&raw)?}
  }else{
  let src=Connection::open_with_flags(&file,rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
  verify(&src)?;
@@ -171,13 +179,20 @@ async fn archive(app: AppHandle, window: WebviewWindow, kind: String) -> Result<
  }).await.map_err(|e|e.to_string())?.map_err(|e|e.to_string())
 }
 fn maintenance(app: &AppHandle, last: &mut String) -> Result<()> {
-    use chrono::{Datelike, Local};
+    use chrono::Local;
     let t = Local::now();
     let minute = t.format("%F %H:%M").to_string();
     let minute_changed = *last != minute;
     let state = app.state::<Db>();
     let c = &mut *db(&state)?;
     let at = now();
+    let prefs = Edit {
+        c,
+        at,
+        rows: Rows::new(),
+    }
+    .get("prefs:general")?;
+    desktop::pulse(app, &prefs, at);
     if !minute_changed&&!c.query_row("SELECT EXISTS(SELECT 1 FROM records WHERE k LIKE 'timer:%' AND json_extract(body,'$.status') IN ('running','break') AND json_extract(body,'$.until') BETWEEN 1 AND ?)",[at],|r|r.get::<_,bool>(0))?{return Ok(())}
     let rev = revision(c)?;
     let (u, alerts) = alerts::apply_with_alerts(
@@ -211,34 +226,14 @@ fn maintenance(app: &AppHandle, last: &mut String) -> Result<()> {
     };
     if minute_changed {
         *last = minute;
-        let time = t.format("%H:%M").to_string();
 
-        let b = &p["boardReminder"];
-        if b["enabled"] == true
-            && b["days"]
-                .as_array()
-                .is_none_or(|a| a.contains(&json!(t.weekday().num_days_from_sunday())))
-        {
-            let start = b["windowStart"].as_str().unwrap_or("");
-            let end = b["windowEnd"].as_str().unwrap_or("");
-            let ok = start.is_empty()
-                || if start < end {
-                    start <= time.as_str() && time.as_str() < end
-                } else {
-                    time.as_str() >= start || time.as_str() < end
-                };
-            let interval = b["intervalMinutes"].as_i64().unwrap_or(60).max(15);
-            if (b["mode"] == "interval"
-                && ok
-                && (at / 60000 - b["anchor"].as_i64().unwrap_or(0) / 60000) % interval == 0)
-                || (b["mode"] != "interval" && b["time"] == time)
-            {
-                alert("Time to check your board.")
-            }
-        }
         let dt = t.format("%FT%H:%M").to_string();
         for v in e.list("t:")?.values() {
-            if v["reminder"] == dt && v["done"].is_null() && v["archived"] != true {
+            if v["suppressed"] != true
+                && v["reminder"] == dt
+                && v["done"].is_null()
+                && v["archived"] != true
+            {
                 alert(v["title"].as_str().unwrap_or("Task reminder"))
             }
         }
@@ -288,6 +283,7 @@ fn main() {
             archive,
             window_action,
             reviews::pending_reviews,
+            desktop::monitors,
             startup::startup,
             cloud::cloud
         ])
@@ -306,6 +302,7 @@ fn main() {
                 now(),
             )?;
             app.manage(Db(Mutex::new(c)));
+            app.manage(Mutex::new(desktop::Bell::default()));
 
             app.manage(cloud::SyncLock(Mutex::new(())));
             // A fast WebView can invoke load before setup finishes. Create both
@@ -321,7 +318,24 @@ fn main() {
             let widget =
                 MenuItem::with_id(app, "widget", "Show / unlock widget", true, None::<&str>)?;
             let exit = MenuItem::with_id(app, "quit", "Pause timers and quit", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&main, &widget, &exit])?;
+            let reset = MenuItem::with_id(
+                app,
+                "reset",
+                "Reset widget size and position",
+                true,
+                None::<&str>,
+            )?;
+            let menu = Menu::with_items(app, &[&main, &widget, &reset])?;
+            for (i, _) in app.available_monitors()?.iter().enumerate() {
+                menu.append(&MenuItem::with_id(
+                    app,
+                    format!("place:{i}"),
+                    format!("Widget to display {}", i + 1),
+                    true,
+                    None::<&str>,
+                )?)?;
+            }
+            menu.append(&exit)?;
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
                 .tooltip("QuestHUD Next")
@@ -340,6 +354,12 @@ fn main() {
                     }
                 })
                 .on_menu_event(|app, event| match event.id().as_ref() {
+                    "reset" => {
+                        let _ = desktop::place(app, "reset");
+                    }
+                    op if op.starts_with("place:") => {
+                        let _ = desktop::place(app, &op[6..]);
+                    }
                     "quit" => quit(app),
                     "widget" => {
                         if let Some(w) = app.get_webview_window("widget") {
@@ -366,6 +386,10 @@ fn main() {
         .on_window_event(|w, e| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = e {
                 api.prevent_close();
+                if w.label() == "bell" {
+                    let _ = desktop::respond(w.app_handle(), "later");
+                    return;
+                }
                 let _ = w.hide();
             }
         })

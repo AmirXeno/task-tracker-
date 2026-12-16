@@ -114,9 +114,13 @@
 {#each conflicts as c}
   <details>
     <summary>Review conflict · {c.key}</summary>
-    <p>Saved alternative</p>
+    <p>
+      {c.source === "import" ? "Imported alternative" : "Saved alternative"}
+    </p>
     <pre>{JSON.stringify(c.left, null, 2)}</pre>
-    <p>Cloud version at conflict</p>
+    <p>
+      {c.source === "import" ? "Existing record" : "Cloud version at conflict"}
+    </p>
     <pre>{JSON.stringify(c.right, null, 2)}</pre>
     <button onclick={() => send({ type: "resolve", id: c.id, local: true })}>
       Restore alternative

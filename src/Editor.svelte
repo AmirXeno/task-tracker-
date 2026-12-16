@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { list, read, send, model, type Row } from "./model.svelte";
+  import { win, list, read, send, model, type Row } from "./model.svelte";
   let {
     draft,
     source,
@@ -91,7 +91,8 @@
       if (!data.created) data.created = Date.now();
       if (!exists) data.inbox = false;
     }
-    if (source === "off" && v.end < v.start) {
+    if (source === "off" && !data.end) data.end = data.start;
+    if (source === "off" && data.end < data.start) {
       model.error = "Choose a valid date range";
       return;
     }
@@ -120,7 +121,7 @@
     {label}<select bind:value={v[group]}>
       <option value="">
         None
-      </option>{#each list(group).filter((x) => group !== "milestone" || !v.project || x.project === v.project) as item}<option
+      </option>{#each list(group).filter((x) => (!x.archived || x.id === v[group]) && (group !== "milestone" || !v.project || x.project === v.project)) as item}<option
           value={item.id}
         >
           {item.title}
@@ -198,6 +199,17 @@
           </option>
         </select>
       </label>
+      <div class="inline wrap">
+        Countdown {#each [15, 25, 30, 45, 60, 90, 120, 180] as m}<button
+            type="button"
+            onclick={() => {
+              v.mode = "countdown";
+              v.minutes = m;
+            }}
+          >
+            {m}m
+          </button>{/each}
+      </div>
       {#if v.mode === "countdown"}{@render number(
           "minutes",
           "Countdown minutes",
@@ -368,9 +380,24 @@
     {@render number("minutes", "Planned minutes")}{@render relation(
       "project",
       "Project",
-    )}
+    )}{@render relation("category", "Category")}
   {:else if source === "prefs"}
     {#if v.boardReminder}
+      <label>
+        Week starts on<select
+          value={v.weekStart ?? 1}
+          onchange={(e) => (v.weekStart = Number(e.currentTarget.value))}
+        >
+          {#each ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as name, i}<option
+              value={i}
+            >
+              {name}
+            </option>{/each}
+        </select>
+      </label>
+      <button type="button" onclick={() => win("preview")}>
+        Preview board reminder
+      </button>
       <div class="grid">
         {@render number("boundary", "Day starts at (hour)", 0, 12)}
         <label>
@@ -474,7 +501,7 @@
       </label><label>
         Through<input
           type="date"
-          required={source !== "routine"}
+          required={source === "period"}
           bind:value={v.end}
         />
       </label>

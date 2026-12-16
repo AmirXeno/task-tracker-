@@ -435,3 +435,76 @@ fn compare_review_queue_to_reference() -> Result<()> {
     println!("Matched {} pending dates", actual.len());
     Ok(())
 }
+#[test]
+fn offline_merge_retains_local_and_resolves_import() -> Result<()> {
+    let mut c = mem();
+    let mut data = json!({"version":4,"settings":{"dayBoundary":4},"categories":[{"name":"Lab","id":1}],"periods":[],"goals":[],"projects":[],"milestones":[],"recurring":[],"quests":[{"id":1,"uid":"a","title":"Local","cat":1}],"completed":[],"daysOff":[],"sessions":[],"allocations":[],"reviews":{}});
+    migrate::convert(&mut c, &serde_json::to_vec(&data)?)?;
+    data["quests"][0]["title"] = json!("New");
+    let raw = serde_json::to_vec(&data)?;
+    let s = desktop::merge(&mut c, &raw)?;
+    assert_eq!(s.rows["t:a"]["title"], "Local");
+    assert_eq!(
+        s.rows.keys().filter(|k| k.starts_with("category:")).count(),
+        1
+    );
+    assert_eq!(s.rev, desktop::merge(&mut c, &raw)?.rev);
+    let key = s
+        .rows
+        .keys()
+        .find_map(|k| k.strip_prefix("conflict:"))
+        .unwrap();
+    go(
+        &mut c,
+        json!({"type":"resolve","id":key,"local":true}),
+        now(),
+    )?;
+    assert_eq!(snapshot(&c)?.rows["t:a"]["title"], "New");
+    Ok(())
+}
+#[test]
+fn clear_overlaps_and_restore_once() -> Result<()> {
+    use chrono::{Local, TimeZone};
+    let at = Local
+        .with_ymd_and_hms(2026, 1, 6, 12, 0, 0)
+        .single()
+        .unwrap()
+        .timestamp_millis();
+    let mut c = mem();
+    go(
+        &mut c,
+        json!({"type":"put","key":"routine:x","value":{"title":"X","start":"2026-01-02","state":"active","policy":"habit","repeat":"daily"}}),
+        at,
+    )?;
+    for k in ["off:a", "off:b"] {
+        go(
+            &mut c,
+            json!({"type":"put","key":k,"value":{"start":"2026-01-01","end":"2026-01-05"}}),
+            at,
+        )?;
+    }
+    assert_eq!(snapshot(&c)?.rows["t:occ-x-2026-01-03"]["suppressed"], true);
+    go(
+        &mut c,
+        json!({"type":"put","key":"routine:y","value":{"title":"Y","start":"2026-01-02","state":"active","policy":"habit","repeat":"daily"}}),
+        at,
+    )?;
+    for _ in 0..2 {
+        go(
+            &mut c,
+            json!({"type":"clearOff","start":"2026-01-03","end":"2026-01-03"}),
+            at,
+        )?;
+    }
+    let rows = snapshot(&c)?.rows;
+    assert_eq!(rows["t:occ-x-2026-01-03"]["suppressed"], false);
+    assert_eq!(rows["t:occ-x-2026-01-02"]["suppressed"], true);
+    assert_eq!(rows["t:occ-y-2026-01-03"]["manual"], false);
+    assert_eq!(
+        rows.iter()
+            .filter(|(k, v)| k.starts_with("off:") && v["removed"] != true)
+            .count(),
+        4
+    );
+    Ok(())
+}
