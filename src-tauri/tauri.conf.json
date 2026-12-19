@@ -1,0 +1,67 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "QuestHUD Next",
+  "version": "0.1.0",
+  "identifier": "local.questhud.next",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "create": false,
+        "label": "main",
+        "title": "QuestHUD Next",
+        "width": 1230,
+        "height": 800,
+        "minWidth": 640,
+        "minHeight": 460,
+        "backgroundColor": "#171822"
+      },
+      {
+        "create": false,
+        "label": "widget",
+        "title": "QuestHUD Widget",
+        "url": "index.html?widget",
+        "width": 365,
+        "height": 476,
+        "minWidth": 288,
+        "minHeight": 180,
+        "visible": false,
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true
+      },
+      {
+        "label": "bell",
+        "title": "QuestHUD reminder",
+        "url": "index.html?bell",
+        "create": false,
+        "visible": false,
+        "center": true,
+        "width": 430,
+        "height": 210,
+        "resizable": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico", "icons/icon.png"],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "offlineInstaller"
+      }
+    }
+  }
+}
