@@ -228,8 +228,10 @@ fn maintenance(app: &AppHandle, last: &mut String) -> Result<()> {
         *last = minute;
 
         let dt = t.format("%FT%H:%M").to_string();
+        let today = domain::day(at, p["boundary"].as_i64().unwrap_or(4).clamp(0, 23));
         for v in e.list("t:")?.values() {
             if v["suppressed"] != true
+                && !domain::historical_habit(v, &today)
                 && v["reminder"] == dt
                 && v["done"].is_null()
                 && v["archived"] != true

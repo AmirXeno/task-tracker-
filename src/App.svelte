@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { historicalHabit } from "./planning";
   import Planner from "./Planner.svelte";
   import DayActions from "./DayActions.svelte";
   import Startup from "./Startup.svelte";
@@ -128,9 +129,12 @@
     plans = $derived(list("a").filter((x) => !x.removed && !x.suppressed)),
     timers = $derived(list("timer").filter((x) => x.status !== "finished")),
     projects = $derived(list("project")),
-    inbox = $derived(tasks.filter((x) => x.inbox && !x.done && !x.archived));
+    currentTasks = $derived(tasks.filter((t) => !historicalHabit(t, today))),
+    inbox = $derived(
+      currentTasks.filter((x) => x.inbox && !x.done && !x.archived),
+    );
   let filter = $derived(settings.project ?? workspace.project ?? ""),
-    items = $derived(
+    historyItems = $derived(
       tasks.filter(
         (t) =>
           !t.archived &&
@@ -139,6 +143,7 @@
           (!query || t.title.toLowerCase().includes(query.toLowerCase())),
       ),
     );
+  let items = $derived(historyItems.filter((t) => !historicalHabit(t, today)));
   let scheduled = $derived(
       new Set(plans.filter((x) => x.day === today).map((x) => x.task)),
     ),
@@ -167,15 +172,19 @@
   );
   let shown = $derived(
     page === "Completed"
-      ? items.filter((t) => t.done).sort((a, b) => b.done - a.done)
+      ? historyItems.filter((t) => t.done).sort((a, b) => b.done - a.done)
       : page === "Inbox"
         ? items.filter((t) => t.inbox && !t.done)
         : page === "Today"
           ? daily
           : page === "Archive"
-            ? tasks.filter((t) => t.archived)
+            ? tasks.filter(
+                (t) =>
+                  t.archived ||
+                  (t.legacyOccurrence && historicalHabit(t, today)),
+              )
             : page === "Timers"
-              ? items.filter((t) => timers.some((x) => x.task === t.id))
+              ? historyItems.filter((t) => timers.some((x) => x.task === t.id))
               : page === "Board"
                 ? items.filter((t) => !t.inbox && t.board === board.id)
                 : items,
@@ -734,7 +743,7 @@
       <div class="scroll">
         {#if page === "Sessions"}
           {#each list("s")
-            .filter((s) => !s.removed && items.some((t) => t.id === s.task))
+            .filter((s) => !s.removed && historyItems.some((t) => t.id === s.task))
             .sort((a, b) => (b.ended || b.createdAt || b.started || Date.parse(b.day) || 0) - (a.ended || a.createdAt || a.started || Date.parse(a.day) || 0)) as s (s.id)}{@const sessionDay =
               s.day ||
               tracking(
@@ -1023,7 +1032,7 @@
             </div>{/if}
         {:else if page === "Planning" || page === "Routines"}
           {#if page === "Planning"}<Planner
-              {tasks}
+              tasks={currentTasks}
               {plans}
               {today}
             />{:else}<DayActions day={today} {today} range />{/if}

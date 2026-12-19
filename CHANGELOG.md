@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Stop backfilling missed daily routine cards and keep past occurrences out of active lists, planning, reminders and card ordering. Preserve recurring task policies and history.
+
 - Add persistent board reminders, partial time-off clearing, occurrence recovery, offline import conflict review and portable rollback verification.
 - Add weekly allocation editing, calendar month navigation, week starts, planning totals, workload and outcome reports.
 - Add widget display and zoom controls, history views, card ordering, archive controls, timer presets and independent time-entry notes.

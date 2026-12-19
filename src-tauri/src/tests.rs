@@ -186,7 +186,7 @@ fn recurrence() -> Result<()> {
             t,
         )?;
         let count = r.rows.keys().filter(|k| k.starts_with("t:")).count();
-        if policy == "consolidate" || policy == "after" {
+        if policy != "independent" {
             assert_eq!(count, 1)
         } else {
             assert!(count >= 4)
@@ -474,8 +474,9 @@ fn clear_overlaps_and_restore_once() -> Result<()> {
     go(
         &mut c,
         json!({"type":"put","key":"routine:x","value":{"title":"X","start":"2026-01-02","state":"active","policy":"habit","repeat":"daily"}}),
-        at,
+        at - 4 * 86400000,
     )?;
+    go(&mut c, json!({"type":"tick"}), at - 3 * 86400000)?;
     for k in ["off:a", "off:b"] {
         go(
             &mut c,
@@ -499,12 +500,43 @@ fn clear_overlaps_and_restore_once() -> Result<()> {
     let rows = snapshot(&c)?.rows;
     assert_eq!(rows["t:occ-x-2026-01-03"]["suppressed"], false);
     assert_eq!(rows["t:occ-x-2026-01-02"]["suppressed"], true);
-    assert_eq!(rows["t:occ-y-2026-01-03"]["manual"], false);
+    assert!(!rows.contains_key("t:occ-y-2026-01-03"));
     assert_eq!(
         rows.iter()
             .filter(|(k, v)| k.starts_with("off:") && v["removed"] != true)
             .count(),
         4
     );
+    Ok(())
+}
+#[test]
+fn habit_gap_only_creates_current_card_and_keeps_history() -> Result<()> {
+    use chrono::{Local, TimeZone};
+    let at = |d, h| {
+        Local
+            .with_ymd_and_hms(2026, 1, d, h, 0, 0)
+            .single()
+            .unwrap()
+            .timestamp_millis()
+    };
+    let mut c = mem();
+    go(
+        &mut c,
+        json!({"type":"put","key":"routine:x","value":{"title":"X","start":"2025-01-01","state":"active","policy":"habit","repeat":"daily"}}),
+        at(1, 12),
+    )?;
+    go(&mut c, json!({"type":"recover"}), at(9, 3))?;
+    let rows = snapshot(&c)?.rows;
+    assert_eq!(rows.keys().filter(|k| k.starts_with("t:")).count(), 2);
+    assert!(rows.contains_key("a:2026-01-08:occ-x-2026-01-08"));
+    assert!(domain::historical_habit(
+        &rows["t:occ-x-2026-01-01"],
+        "2026-01-08"
+    ));
+    go(&mut c, json!({"type":"tick"}), at(9, 4))?;
+    assert!(go(&mut c, json!({"type":"tick"}), at(9, 5))?
+        .rows
+        .is_empty());
+    assert!(snapshot(&c)?.rows.contains_key("occ:x:2026-01-09"));
     Ok(())
 }

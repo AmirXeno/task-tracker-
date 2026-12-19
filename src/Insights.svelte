@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { historicalHabit } from "./planning";
   import {
     read,
     list,
@@ -385,7 +386,8 @@
       <h3>Project progress</h3>
       {#each list("project").filter((x) => !filter || filter === x.id) as p}
         {@const members = filtered.filter(
-          (t) => t.project === p.id && !t.archived,
+          (t) =>
+            t.project === p.id && !t.archived && !historicalHabit(t, today),
         )}
         <div class="pair">
           {p.title}<span>
@@ -434,8 +436,10 @@
     {#if occurrences.length || missed.length}<div class="pair">
         {r.title}<span>
           {occurrences.filter((t) => t.done).length} done · {occurrences.filter(
-            (t) => !t.done && !t.archived,
-          ).length} open · {occurrences.filter((t) => !t.done && t.archived)
+            (t) => !t.done && !t.archived && !historicalHabit(t, today),
+          ).length} open · {occurrences.filter(
+            (t) => !t.done && !t.archived && historicalHabit(t, today),
+          ).length} missed · {occurrences.filter((t) => !t.done && t.archived)
             .length} archived · {missed.length} consolidated
         </span>
       </div>{/if}

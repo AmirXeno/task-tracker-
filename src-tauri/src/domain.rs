@@ -21,6 +21,11 @@ fn n(v: &V) -> i64 {
 fn text(v: &V) -> &str {
     v.as_str().unwrap_or("")
 }
+pub fn historical_habit(t: &V, today: &str) -> bool {
+    let occurrence = text(&t["occurrence"]);
+    (t["habit"] == true && !occurrence.is_empty() && occurrence != today)
+        || (t["legacyOccurrence"] == true && !t["fromRecurring"].is_null() && occurrence.is_empty())
+}
 fn settle(x: &mut V, at: i64) {
     if x["status"] != "running" {
         return;
@@ -145,6 +150,10 @@ impl Edit<'_> {
                 .and_then(|d| d.succ_opt())
                 .unwrap_or(start)
                 .max(start);
+            // A habit resets at the tracking boundary. Offline gaps are not debts.
+            if r["policy"] == "habit" {
+                d = d.max(today);
+            }
             if d > today {
                 continue;
             }
@@ -245,6 +254,7 @@ impl Edit<'_> {
                     for (k, r) in &templates {
                         let id = &k[8..];
                         if r["state"] != "active"
+                            || (r["policy"] == "habit" && ds.as_str() < today)
                             || (if r["policy"] == "after" {
                                 ds.as_str() < r["next"].as_str().unwrap_or(text(&r["start"]))
                             } else {
@@ -330,12 +340,21 @@ impl Edit<'_> {
                     .filter(|(_, x)| {
                         x["board"] == t["board"]
                             && x["column"] == t["column"]
+                            && !historical_habit(x, &d)
+                            && x["archived"] != true
+                            && x["suppressed"] != true
                             && x["done"].is_null()
                     })
                     .collect();
                 cards.sort_by_key(|(_, x)| x["order"].as_i64().unwrap_or(n(&x["created"])));
-                let i = cards.iter().position(|(k, _)| k[2..] == id).unwrap();
-                let j = cards.iter().position(|(k, _)| k[2..] == before).unwrap();
+                let i = cards
+                    .iter()
+                    .position(|(k, _)| k[2..] == id)
+                    .context("Card no longer active")?;
+                let j = cards
+                    .iter()
+                    .position(|(k, _)| k[2..] == before)
+                    .context("Card no longer active")?;
                 let item = cards.remove(i);
                 cards.insert(j, item);
                 for (rank, (k, mut x)) in cards.into_iter().enumerate() {

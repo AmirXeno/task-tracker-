@@ -31,3 +31,6 @@
 ## Audit follow-up smoke checks
 
 The Rust suite reported 20 passes, including overlapping exclusions, restoration, category identity and conflict selection on synthetic v4 merge. Optional external fixtures were not supplied for this run. Three Node tests passed including the workload projection case. Svelte checks and the production frontend build passed. The rollback script was exercised in CheckOnly mode. No live rollback, desktop interaction suite, physical multi-monitor, alert audio or two-device sync test was performed for this follow-up.
+## Daily routine rollover
+
+The recurrence tests cover a long offline gap, 04:00 rollover, repeated ticks, independent obligations and time-off restoration. The active-list test distinguishes dated habits, undated legacy copies and independent work. Check that the calendar keeps dated entries and that a paused timer remains accessible across rollover.

@@ -1,4 +1,11 @@
 import type { Row } from "./model.svelte";
+// Keep dated work in Calendar, Review and reports without carrying it into active lists.
+export function historicalHabit(t: Row, today: string) {
+  return !!(
+    (t.habit && t.occurrence && t.occurrence !== today) ||
+    (t.legacyOccurrence && t.fromRecurring != null && !t.occurrence)
+  );
+}
 export const dow = (day: string) => new Date(day + "T12:00:00").getDay();
 export function forecast(
   days: string[],
