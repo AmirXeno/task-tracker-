@@ -24,7 +24,7 @@ Calendar and Review show time entries. Editing a finished timer converts its ful
 
 ## Planning and history
 
-Daily routines reset at the configured day boundary (04:00 by default). Only today's scheduled occurrence appears in active task lists. QuestHUD skips automatic catch-up for days spent offline. Calendar and Review keep dated history, including unfinished occurrences. Calendar can add a past occurrence explicitly. Undated legacy routine copies are accessible in Archive. Timers, sessions and completed history remain accessible. Choose separate obligations for recurring work that must accumulate across missed dates.
+Daily routines reset at the configured day boundary (04:00 by default). Only today's scheduled occurrence appears in active task lists. QuestHUD skips automatic catch-up for days spent offline. Calendar and Review keep dated history, including unfinished occurrences. Calendar can add a past occurrence explicitly. Archive shows at most one card per routine template, choosing the latest archived occurrence. Independent tasks with matching titles stay separate. Timers, sessions and completed history remain accessible. Choose separate obligations for recurring work that must accumulate across missed dates.
 
 - In Planning, enter minutes in a weekly cell. Clear a regular allocation to remove it. Choose the week start and daily capacity under Settings → Timers, reminders & keys. Open Planning progress for linked totals.
 - Calendar shows the month, daily counts and review status. Pick a date to add a routine or clear time off. Use Routines to clear a range across overlapping periods. Restored templates start paused.

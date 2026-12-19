@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { historicalHabit } from "./planning";
+  import { archiveCards, historicalHabit } from "./planning";
   import Planner from "./Planner.svelte";
   import DayActions from "./DayActions.svelte";
   import Startup from "./Startup.svelte";
@@ -178,11 +178,7 @@
         : page === "Today"
           ? daily
           : page === "Archive"
-            ? tasks.filter(
-                (t) =>
-                  t.archived ||
-                  (t.legacyOccurrence && historicalHabit(t, today)),
-              )
+            ? archiveCards(tasks, today)
             : page === "Timers"
               ? historyItems.filter((t) => timers.some((x) => x.task === t.id))
               : page === "Board"

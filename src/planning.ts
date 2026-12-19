@@ -7,6 +7,25 @@ export function historicalHabit(t: Row, today: string) {
   );
 }
 export const dow = (day: string) => new Date(day + "T12:00:00").getDay();
+// Keep ordinary cards distinct, even if they happen to have identical titles.
+export function archiveCards<T extends Row>(tasks: T[], today: string): T[] {
+  const latest = new Map<string, T>();
+  const cards: T[] = [];
+  for (const t of tasks) {
+    if (!t.archived && !(t.legacyOccurrence && historicalHabit(t, today)))
+      continue;
+    const template = t.routine || t.missingRoutineId || t.fromRecurring;
+    if (!(t.habit || t.legacyOccurrence) || template == null) {
+      cards.push(t);
+      continue;
+    }
+    const key = String(template);
+    const previous = latest.get(key);
+    if (!previous || (t.occurrence || "") > (previous.occurrence || ""))
+      latest.set(key, t);
+  }
+  return [...cards, ...latest.values()];
+}
 export function forecast(
   days: string[],
   today: string,
