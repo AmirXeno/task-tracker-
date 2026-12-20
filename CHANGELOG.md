@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+- Allow routine schedules to be deleted and restored within 30 days while keeping existing occurrences and history.
+
+- Add project, goal and period deletion and restore. Expire Trash after 30 days and show each item's expiry date.
+- Keep all three widget filters the same size and reserve extra vertical space for tasks.
+
+- Add confirmed task deletion, a Delete shortcut and restoration from Archive → Trash. Preserve timer history and recurring templates.
+
+- Stop backfilling missed daily routine cards and keep past occurrences out of active lists, planning, reminders and card ordering. Preserve recurring task policies and history.
+
+- Add persistent board reminders, partial time-off clearing, occurrence recovery, offline import conflict review and portable rollback verification.
+- Add weekly allocation editing, calendar month navigation, week starts, planning totals, workload and outcome reports.
+- Add widget display and zoom controls, history views, card ordering, archive controls, timer presets and independent time-entry notes.
+
+- Restore pending review dates, task outcomes, skip, reopen, reminder snoozing and repeat intervals.
+- Add historical time corrections, imported duration review and individual day allocations.
+
+- Detect and manage the existing Windows Startup shortcut from Settings.
+- Send audible Windows timer alerts after successful state changes, including widget actions.
+
+## QuestHUD Next 0.1.0 — Windows pilot
+
+- Introduce the offline Rust, Tauri and Svelte application with its own local SQLite profile.
+- Add read-only v4 import, backup, recovery and optional encrypted sync. See RECOVERY.md before switching.
+
 ## 4.0.6 — stable startup and next-day review notes
 
 - Point Start with Windows and the manual installer at the stable launcher through one guarded helper. Migrate owned legacy shortcuts in place, verify their properties, and protect other installations on enable and disable.

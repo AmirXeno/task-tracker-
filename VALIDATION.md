@@ -1,0 +1,36 @@
+# Pilot validation · 15 December 2026
+
+## Observed
+
+- Original checkout 2c1f87e. The existing frontend uses HTML, CSS and JavaScript with Python and Qt WebEngine. The old tests passed in isolation, including 58 Node and 48 Python checks. Software-rendering checks did not reproduce a physical whole-window flash. The rewrite changes the renderer and update path together, so no single cause is established.
+- The private v4 rehearsal checked two conversions, duplicate import, backup reopen, original bytes, entity counts, session milliseconds and review notes. Source and rehearsal SHA-256 matched after testing. Missing historical routine references were preserved without synthesizing schedules.
+- Ten Rust tests passed with the copy supplied. Coverage includes malformed input, stale and duplicate commands, a simulated event insert failure, timer switching, recovery, Pomodoro, recurrence, the 04:00 year boundary, explicit occurrences, vault authentication and edit merging. Two Node report tests passed for clipped intervals, overlap, manual time and countdown limits. Svelte diagnostics reported zero errors and warnings.
+- The Windows debug executable using packaged frontend assets passed a synthetic two-window test. It captured and scheduled a task, paused timing, edited a mixed Persian/English title, toggled completion 32 times and compared four unchanged sidebar samples. The last run measured 26 ms p95 click to DOM update. It exercised seven layouts × six palettes × two modes by checking state and dialog visibility. It also checked a backup, completion from the widget, and persistence of a review draft and Daybook with Carbon colors across restart.
+- WebView2 logged a window-class unregister warning with error 1412 on test shutdown. Relaunch completed successfully. Track recurrence on packaged builds.
+
+## Outstanding release gates
+
+1. Test the unsigned installer on a clean offline Windows VM. Verify install, upgrade, rollback, real notifications, login behavior and profile recovery. Run a full restore through the file picker. Record build hashes and cutoff revision.
+2. Check actual display flicker with the native frame visible, scaling and mixed monitors. Measure cold start, idle CPU, memory, cross-window latency and long histories. DOM timing and sampled pixels cannot prove physical frame stability.
+3. Compare imported reports and recurrence with actual working days. Check sleep and resume, alert delivery, days off added after generation and rescheduling of multi-day allocations. The pilot has no automatic reverse migration or post-cutoff replay.
+4. Verify the encrypted adapter on two offline PCs with test identities and a qualifying zero-cost project. Include interrupted uploads, revoked sessions, wrong keys, quota exhaustion, independent edits and recovery. No provider was provisioned. No real data was uploaded.
+5. Keep the legacy startup unchanged until visible trial acceptance and recovery sign-off.
+
+## Windows startup and timer alerts
+
+- Verified detection against the existing Windows startup shortcut in read-only mode. The isolated desktop test enabled startup, reopened Settings, checked for exactly one link and disabled it. Windows login has not been tested.
+- The timer regression covers commit retries, rejected commands, silent automatic pauses, manual finishes, completion, expiry, Pomodoro transitions and muted notifications. Native tests suppress external alerts. Verify banner visibility and audible Default and Reminder sounds on the target Windows account.
+- A restart test exposed an early load before database registration. Windows now open after state registration and timer recovery. The repeat run passed including both windows, all 84 appearance states and relaunch.
+
+## Review catch-up and historical corrections
+
+- Compared the ordered pending dates with the legacy planner using a read-only profile. The two sets and ordering matched. The reference test accepts QUESTHUD_REVIEW_REFERENCE_DB and QUESTHUD_EXPECTED_DATES as an ordered JSON array.
+- Rust tests cover a new database, missing and draft dates, days off, skip, a 01:00 prompt with a 04:00 boundary, snooze expiry, atomic outcome validation, independent allocations and time correction history.
+- The synthetic Windows test selected a missing day, entered a note, skipped, reopened and submitted the review. The suite also checked the startup switch, backup, widget and restart. Actual scheduled notification delivery remains a manual check.
+
+## Audit follow-up smoke checks
+
+The Rust suite reported 20 passes, including overlapping exclusions, restoration, category identity and conflict selection on synthetic v4 merge. Optional external fixtures were not supplied for this run. Three Node tests passed including the workload projection case. Svelte checks and the production frontend build passed. The rollback script was exercised in CheckOnly mode. No live rollback, desktop interaction suite, physical multi-monitor, alert audio or two-device sync test was performed for this follow-up.
+## Daily routine rollover
+
+The recurrence tests cover a long offline gap, 04:00 rollover, repeated ticks, independent obligations and time-off restoration. The active-list test distinguishes dated habits, undated legacy copies and independent work. Check that the calendar keeps dated entries and that a paused timer remains accessible across rollover.
