@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Allow routine schedules to be deleted and restored within 30 days while keeping existing occurrences and history.
+
 - Add project, goal and period deletion and restore. Expire Trash after 30 days and show each item's expiry date.
 - Keep all three widget filters the same size and reserve extra vertical space for tasks.
 

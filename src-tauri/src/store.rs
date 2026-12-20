@@ -254,7 +254,7 @@ pub fn verify(c: &Connection) -> Result<()> {
 pub fn put_record(e: &mut Edit, key: String, mut v: V) -> Result<()> {
     ensure!(v.is_object() && key.len() < 512, "Invalid data");
     let prefix = key.split(':').next().unwrap_or("");
-    if matches!(prefix, "project" | "period" | "goal") {
+    if matches!(prefix, "project" | "period" | "goal" | "routine") {
         ensure!(
             e.get(&key)?["removed"] != true && v["removed"] != true,
             "Use Trash to restore this item"

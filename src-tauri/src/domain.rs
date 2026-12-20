@@ -75,7 +75,7 @@ impl Edit<'_> {
     fn expire_trash(&mut self) -> Result<()> {
         // Keep only a deletion marker so offline replicas and references to logged time remain valid.
         let keys = {
-            let mut query=self.c.prepare("SELECT k FROM records WHERE (k GLOB 't:*' OR k GLOB 'goal:*' OR k GLOB 'period:*' OR k GLOB 'project:*') AND json_extract(body,'$.removed')=1 AND json_extract(body,'$.purged') IS NOT 1 AND coalesce(json_extract(body,'$.deletedAt'),json_extract(body,'$.updated'))<=?")?;
+            let mut query=self.c.prepare("SELECT k FROM records WHERE (k GLOB 't:*' OR k GLOB 'goal:*' OR k GLOB 'period:*' OR k GLOB 'project:*' OR k GLOB 'routine:*') AND json_extract(body,'$.removed')=1 AND json_extract(body,'$.purged') IS NOT 1 AND coalesce(json_extract(body,'$.deletedAt'),json_extract(body,'$.updated'))<=?")?;
             let rows = query.query_map([self.at - RETENTION], |r| r.get::<_, String>(0))?;
             rows.collect::<rusqlite::Result<Vec<_>>>()?
         };
@@ -174,7 +174,7 @@ impl Edit<'_> {
         let today = date(today)?;
         let off = self.list("off:")?;
         for (key, mut r) in self.list("routine:")? {
-            if r["state"] != "active" {
+            if r["state"] != "active" || r["removed"] == true {
                 continue;
             }
             let id = &key[8..];
@@ -289,6 +289,12 @@ impl Edit<'_> {
                     for (k, r) in &templates {
                         let id = &k[8..];
                         if r["state"] != "active"
+                            || r["removed"] == true
+                            || r["trashGaps"].as_array().is_some_and(|gaps| {
+                                gaps.iter().any(|gap| {
+                                    text(&gap[0]) <= ds.as_str() && ds.as_str() < text(&gap[1])
+                                })
+                            })
                             || (r["policy"] == "habit" && ds.as_str() < today)
                             || (if r["policy"] == "after" {
                                 ds.as_str() < r["next"].as_str().unwrap_or(text(&r["start"]))
@@ -334,9 +340,10 @@ impl Edit<'_> {
         match a {
             Action::PlanTrash { key, restore } => {
                 ensure!(
-                    key.split_once(':')
-                        .is_some_and(|(group, id)| matches!(group, "goal" | "period" | "project")
-                            && !id.is_empty()),
+                    key.split_once(':').is_some_and(|(group, id)| matches!(
+                        group,
+                        "goal" | "period" | "project" | "routine"
+                    ) && !id.is_empty()),
                     "Invalid planning item"
                 );
                 let mut row = self.get(&key)?;
@@ -353,6 +360,19 @@ impl Edit<'_> {
                         self.at < trash_deadline(&row),
                         "Trash recovery period ended"
                     );
+                }
+                if restore && key.starts_with("routine:") {
+                    // Skip dates in Trash even if a time-off range is later cleared.
+                    let start = day(
+                        n(&row["deletedAt"]),
+                        prefs["boundary"].as_i64().unwrap_or(4).clamp(0, 23),
+                    );
+                    if start < d {
+                        let mut gaps = row["trashGaps"].as_array().cloned().unwrap_or_default();
+                        gaps.push(json!([start, d]));
+                        row["trashGaps"] = json!(gaps);
+                    }
+                    row["last"] = json!(d);
                 }
                 row["removed"] = json!(!restore);
                 row["deletedAt"] = if restore { V::Null } else { json!(self.at) };
@@ -555,6 +575,10 @@ impl Edit<'_> {
                 ensure!(date(&day)? <= date(&d)?, "Choose today or a past day");
                 let r = self.get(&format!("routine:{id}"))?;
                 ensure!(r["title"].is_string(), "Unknown template");
+                ensure!(
+                    r["removed"] != true,
+                    "Restore this routine from Trash first"
+                );
                 let occ = format!("occ:{id}:{day}");
                 ensure!(r["state"] != "archived", "Template archived");
                 if let Some(tid) = self.get(&occ)?["task"].as_str() {

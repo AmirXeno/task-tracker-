@@ -451,8 +451,9 @@ fn offline_merge_retains_local_and_resolves_import() -> Result<()> {
     assert_eq!(s.rev, desktop::merge(&mut c, &raw)?.rev);
     let key = s
         .rows
-        .keys()
-        .find_map(|k| k.strip_prefix("conflict:"))
+        .iter()
+        .filter(|(_, row)| row["key"] == "t:a")
+        .find_map(|(k, _)| k.strip_prefix("conflict:"))
         .unwrap();
     go(
         &mut c,
@@ -652,4 +653,61 @@ fn legacy_trash_uses_updated_timestamp() -> Result<()> {
     go(&mut c, json!({"type":"tick"}), now())?;
     assert_eq!(snapshot(&c)?.rows["t:old"]["purged"], true);
     Ok(())
+}
+#[test]
+fn routine_trash_stops_generation_preserves_history_and_skips_gap() -> Result<()> {
+    use chrono::{Local, TimeZone};
+    let mut c = mem();
+    let at = Local
+        .with_ymd_and_hms(2026, 1, 1, 12, 0, 0)
+        .single()
+        .unwrap()
+        .timestamp_millis();
+    let day = 86400000;
+    let put = json!({"type":"put","key":"routine:r","value":{"title":"Practice","start":"2026-01-01","state":"active","policy":"independent","repeat":"daily","minutes":20}});
+    go(&mut c, put.clone(), at)?;
+    let first = snapshot(&c)?.rows;
+    let trash = |restore| json!({"type":"planTrash","key":"routine:r","restore":restore});
+    go(&mut c, trash(false), at)?;
+    assert!(go(&mut c, put, at + 1).is_err());
+    assert!(go(
+        &mut c,
+        json!({"type":"occurrence","id":"r","day":"2026-01-02"}),
+        at + day
+    )
+    .is_err());
+    go(&mut c, json!({"type":"tick"}), at + day)?;
+    go(
+        &mut c,
+        json!({"type":"put","key":"off:x","value":{"start":"2026-01-02","end":"2026-01-03"}}),
+        at + 2 * day,
+    )?;
+    go(
+        &mut c,
+        json!({"type":"clearOff","start":"2026-01-02","end":"2026-01-02"}),
+        at + 2 * day,
+    )?;
+    go(&mut c, trash(true), at + 4 * day)?;
+    go(
+        &mut c,
+        json!({"type":"clearOff","start":"2026-01-03","end":"2026-01-03"}),
+        at + 4 * day,
+    )?;
+    go(&mut c, json!({"type":"recover"}), at + 5 * day)?;
+    let rows = snapshot(&c)?.rows;
+    assert_eq!(rows.keys().filter(|k| k.starts_with("occ:r:")).count(), 2);
+    assert!(rows.contains_key("occ:r:2026-01-06"));
+    go(&mut c, trash(false), at + 5 * day)?;
+    go(&mut c, json!({"type":"tick"}), at + 35 * day)?;
+    let rows = snapshot(&c)?.rows;
+    assert_eq!(rows["routine:r"]["purged"], true);
+    for k in [
+        "t:occ-r-2026-01-01",
+        "a:2026-01-01:occ-r-2026-01-01",
+        "occ:r:2026-01-01",
+    ] {
+        assert_eq!(rows[k], first[k]);
+    }
+    assert!(go(&mut c, trash(true), at + 35 * day).is_err());
+    verify(&c)
 }

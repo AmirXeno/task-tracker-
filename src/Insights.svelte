@@ -435,7 +435,15 @@
     </div>
   {/each}
   <h2>Routine outcomes · selected range</h2>
-  {#each list("routine") as r}
+  {#each [...new Set(filtered
+        .map((t) => t.routine)
+        .filter(Boolean))] as routineId}
+    {@const r = {
+      id: routineId,
+      title:
+        read("routine:" + routineId).title ||
+        filtered.find((t) => t.routine === routineId)?.title,
+    }}
     {@const occurrences = filtered.filter(
       (t) => t.routine === r.id && inRange(t.occurrence),
     )}

@@ -64,7 +64,7 @@ export const baseBoard = {
   title: "My board",
   columns: ["Backlog", "Ready", "In progress", "Waiting", "Done"],
 };
-export const planGroups = ["period", "goal", "project"];
+export const planGroups = ["period", "goal", "project", "routine"];
 export function list(group: string, includeTrash = false): Task[] {
   return Object.entries(model.rows)
     .filter(

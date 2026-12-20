@@ -20,6 +20,8 @@ Open a saved task with ••• and choose Delete task → Move to Trash. The D
 
 In Planning, choose Delete next to a goal, period or project, including inside the archived section. Confirm Move to Trash. Linked items remain available. Restoring reconnects unchanged links. A filter for a deleted project falls back to all projects.
 
+In Routines, use Delete → Move to Trash to stop a schedule. Its existing cards, calendar entries, reviews and logged time remain available. Restore within 30 days to return to the previous active, paused or archived state. An active schedule resumes on its next eligible date after restoration. Days spent in Trash are skipped. To remove an existing card too, delete that card separately.
+
 Open Archive → Trash → Restore within 30 days of deletion. Restored tasks keep saved allocations and completion state. Timers stay stopped. If the original column was removed, the card returns to the first column. Regular archived items do not expire.
 
 Cleanup runs at startup and on the next maintenance tick after 30 days. Existing Trash entries use their last update time. Expiry replaces the item with a deletion marker to prevent accidental recreation and keep time references valid. The app cannot restore an expired item from Trash. This is not a secure erase of backups, event history, logged time or previous exports.

@@ -1313,11 +1313,14 @@
         <p>
           Restore it from Archive → Trash within 30 days. Unsaved edits will be
           discarded.
-          {#if source === "t"}Saved time entries stay in your history.{:else}Linked
+          {#if source === "routine"}This stops future occurrences. Existing
+            tasks, calendar entries and recorded time stay in place. Restoring
+            keeps the previous schedule status and skips missed dates.
+          {:else if source === "t"}Saved time entries stay in your history.{:else}Linked
             tasks and other planning items stay in place. Restoring this {source}
             reconnects unchanged links.{/if}
         </p>
-        {#if draft.routine || draft.habit}<p>
+        {#if source === "t" && (draft.routine || draft.habit)}<p>
             Only this occurrence will be deleted. The schedule will continue.
           </p>{/if}
         {#if source === "t" && timers.some((t) => t.task === draft.id)}<p>
