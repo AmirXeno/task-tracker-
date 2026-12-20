@@ -680,6 +680,12 @@ p[role="alert"] {
   overflow: hidden;
   font-size: 12px;
 }
+@media (max-width: 290px) {
+  .widget-filters select {
+    font-size: 12px;
+    padding-inline: 3px;
+  }
+}
 .widget .time {
   font-size: 13px;
 }

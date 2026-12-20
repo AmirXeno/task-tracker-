@@ -99,11 +99,12 @@ fn geometry(app: &AppHandle, restore: bool) -> Result<()> {
                     && (x as i64) + 150 <= p.x as i64 + s.width as i64
                     && (y as i64) + 80 <= p.y as i64 + s.height as i64
             }) {
+                // Move first so Windows applies the destination DPI before the saved pixel size.
+                w.set_position(tauri::PhysicalPosition::new(x, y))?;
                 w.set_size(tauri::PhysicalSize::new(
                     width.min(m.size().width),
                     height.min(m.size().height),
                 ))?;
-                w.set_position(tauri::PhysicalPosition::new(x, y))?;
             }
         } else if !w.is_minimized()? && !w.is_maximized()? {
             let p = w.outer_position()?;
