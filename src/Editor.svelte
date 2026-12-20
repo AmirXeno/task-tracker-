@@ -1,6 +1,7 @@
 <script lang="ts">
   import { win, list, read, send, model, type Row } from "./model.svelte";
   let {
+    deleting,
     draft,
     source,
     save,
@@ -8,6 +9,7 @@
     boardList,
     close,
   }: {
+    deleting: boolean;
     draft: Row;
     source: string;
     save: (v: Row) => Promise<void>;
@@ -72,6 +74,7 @@
         list("t").some(
           (t) =>
             t.board === v.id &&
+            !t.removed &&
             !t.done &&
             !data.columns.slice(0, -1).includes(t.column),
         )
@@ -134,7 +137,7 @@
 {/snippet}
 <svelte:window
   onkeydown={(e) => {
-    if (e.key === "Enter" && !e.isComposing) {
+    if (!deleting && e.key === "Enter" && !e.isComposing) {
       if (e.ctrlKey) {
         e.preventDefault();
         form.requestSubmit();

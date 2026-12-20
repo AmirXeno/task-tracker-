@@ -103,9 +103,15 @@ impl Edit<'_> {
         if !old.is_null() && !manual {
             return Ok(());
         }
+        let tasks = self.list("t:")?;
         let plan: Vec<V> = self
             .list(&format!("a:{d}:"))?
             .into_values()
+            .filter(|v| {
+                tasks
+                    .get(&format!("t:{}", text(&v["task"])))
+                    .is_some_and(|t| t["removed"] != true)
+            })
             .filter(|v| v["removed"] != true && v["suppressed"] != true)
             .collect();
         self.put(&k,json!({"day":d,"at":self.at,"plan":plan,"manual":manual,"original":if old.is_null(){json!(plan)}else{old["original"].clone()}}));
@@ -166,6 +172,7 @@ impl Edit<'_> {
             if policy == "consolidate" || policy == "after" {
                 for (k, t) in self.list("t:")? {
                     if t["suppressed"] != true
+                        && t["removed"] != true
                         && t["routine"] == id
                         && t["done"].is_null()
                         && t["archived"] != true
@@ -267,6 +274,7 @@ impl Edit<'_> {
                         if matches!(text(&r["policy"]), "after" | "consolidate")
                             && self.list("t:")?.values().any(|x| {
                                 x["suppressed"] != true
+                                    && x["removed"] != true
                                     && x["routine"] == id
                                     && x["done"].is_null()
                                     && x["archived"] != true
@@ -296,6 +304,39 @@ impl Edit<'_> {
             prefs["boundary"].as_i64().unwrap_or(4).clamp(0, 23),
         );
         match a {
+            Action::DeleteTask { id } => {
+                let mut task = self.task(&id)?;
+                let key = format!("timer:{id}");
+                let timer = self.get(&key)?;
+                if timer.is_object() && timer["status"] != "finished" {
+                    self.end(&key, timer);
+                }
+                task["removed"] = json!(true);
+                task["updated"] = json!(self.at);
+                self.put(&format!("t:{id}"), task);
+            }
+            Action::RestoreTask { id } => {
+                let key = format!("t:{id}");
+                let mut task = self.get(&key)?;
+                ensure!(task["removed"] == true, "Task is not in Trash");
+                if let Some(board) = task["board"]
+                    .as_str()
+                    .filter(|id| !id.is_empty() && *id != "main")
+                {
+                    let record = self.get(&format!("board:{board}"))?;
+                    let columns = record["columns"].as_array().context("Missing board")?;
+                    if !columns
+                        .iter()
+                        .take(columns.len().saturating_sub(1))
+                        .any(|col| col == &task["column"])
+                    {
+                        task["column"] = columns.first().context("Missing column")?.clone();
+                    }
+                }
+                task["removed"] = json!(false);
+                task["updated"] = json!(self.at);
+                self.put(&key, task);
+            }
             Action::ClearOff { start, end } => {
                 let lo = date(&start)?;
                 let hi = date(&end)?;
@@ -342,6 +383,7 @@ impl Edit<'_> {
                             && x["column"] == t["column"]
                             && !historical_habit(x, &d)
                             && x["archived"] != true
+                            && x["removed"] != true
                             && x["suppressed"] != true
                             && x["done"].is_null()
                     })

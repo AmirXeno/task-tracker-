@@ -121,12 +121,21 @@
     ),
     theme = $derived(appearance.palette || defaults[layout]),
     mode = $derived(appearance.mode || "dark");
-  let tasks = $derived(
-      list("t")
+  let allTasks = $derived(list("t")),
+    trash = $derived(
+      allTasks.filter((t) => t.removed).sort((a, b) => b.updated - a.updated),
+    ),
+    tasks = $derived(
+      allTasks
+        .filter((t) => !t.removed)
         .filter((t) => !t.suppressed)
         .sort(boardOrder),
     ),
-    plans = $derived(list("a").filter((x) => !x.removed && !x.suppressed)),
+    plans = $derived(
+      list("a").filter(
+        (x) => !x.removed && !x.suppressed && !read("t:" + x.task).removed,
+      ),
+    ),
     timers = $derived(list("timer").filter((x) => x.status !== "finished")),
     projects = $derived(list("project")),
     currentTasks = $derived(tasks.filter((t) => !historicalHabit(t, today))),
@@ -270,7 +279,20 @@
     if (dialog && !dialog.open) dialog.showModal();
     dialog?.querySelector<HTMLInputElement>("input")?.focus();
   }
+  let deleting = $state(false);
+  async function deleteTask() {
+    if (JSON.stringify(read("t:" + draft.id)) !== was) {
+      model.error = "Task changed. Reopen it before deleting.";
+      return;
+    }
+    if (await send({ type: "deleteTask", id: draft.id })) {
+      close();
+      chosen = "";
+      message = "Moved to Trash · Restore from Archive";
+    }
+  }
   function close() {
+    deleting = false;
     dialog?.close();
     modal = "";
     search = "";
@@ -440,6 +462,15 @@
       }
       if (e.key.toLowerCase() === "e") {
         void edit("t", selected);
+        return;
+      }
+      if (e.key === "Delete") {
+        e.preventDefault();
+        const id = (e.target as HTMLElement)?.closest?.<HTMLElement>(
+          "[data-task]",
+        )?.dataset.task;
+        deleting = true;
+        void edit("t", shown.find((t) => t.id === id) ?? selected);
         return;
       }
       if (e.key.toLowerCase() === "x") {
@@ -900,6 +931,24 @@
               Start a timer from a task.
             </p>{/each}
         {:else if ["Today", "All tasks", "Inbox", "Archive"].includes(page)}
+          {#if page === "Archive"}
+            <details>
+              <summary>Trash · {trash.length}</summary>
+              {#each trash as t (t.id)}
+                <article>
+                  <span class="grow" dir="auto">{t.title}</span><small>
+                    {t.occurrence || ""}
+                  </small>
+                  <button
+                    disabled={model.busy}
+                    onclick={() => send({ type: "restoreTask", id: t.id })}
+                  >
+                    Restore
+                  </button>
+                </article>
+              {:else}<p>Trash is empty.</p>{/each}
+            </details>
+          {/if}
           {#if layout === "Orbit"}
             {#if running}{@render session(running)}{/if}
             <div class="lanes">
@@ -1194,16 +1243,53 @@
               ? "Task details"
               : source}
       </h2>
+      {#if modal === "editor" && source === "t" && !deleting && read("t:" + draft.id).title}
+        <button
+          class="danger"
+          onclick={() => {
+            deleting = true;
+            dialog.scrollTop = 0;
+          }}
+        >
+          Delete task
+        </button>
+      {/if}
       <button aria-label="Close" onclick={close}><X size={18} /></button>
     </div>
-    {#if modal === "editor"}<Editor
-        {draft}
-        {source}
-        {save}
-        {today}
-        {boardList}
-        {close}
-      />
+    {#if modal === "editor"}
+      {#if deleting}
+        <h3>Move <bdi>{draft.title}</bdi> to Trash?</h3>
+        <p>
+          Restore it from Archive → Trash. Saved time entries stay in your
+          history. Unsaved edits will be discarded.
+        </p>
+        {#if draft.routine || draft.habit}<p>
+            Only this occurrence will be deleted. The schedule will continue.
+          </p>{/if}
+        {#if timers.some((t) => t.task === draft.id)}<p>
+            This will stop the timer and save its recorded time.
+          </p>{/if}
+        {#if model.error}<p role="alert">{model.error}</p>{/if}
+        <div class="inline wrap">
+          <button disabled={model.busy} onclick={() => (deleting = false)}>
+            Cancel
+          </button>
+          <button disabled={model.busy} class="danger" onclick={deleteTask}>
+            Move to Trash
+          </button>
+        </div>
+      {/if}
+      <div hidden={deleting}>
+        <Editor
+          {deleting}
+          {draft}
+          {source}
+          {save}
+          {today}
+          {boardList}
+          {close}
+        />
+      </div>
     {:else if modal === "commands"}<input
         placeholder="Find a command"
         bind:value={search}

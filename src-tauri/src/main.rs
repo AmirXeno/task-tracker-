@@ -231,6 +231,7 @@ fn maintenance(app: &AppHandle, last: &mut String) -> Result<()> {
         let today = domain::day(at, p["boundary"].as_i64().unwrap_or(4).clamp(0, 23));
         for v in e.list("t:")?.values() {
             if v["suppressed"] != true
+                && v["removed"] != true
                 && !domain::historical_habit(v, &today)
                 && v["reminder"] == dt
                 && v["done"].is_null()

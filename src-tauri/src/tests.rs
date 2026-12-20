@@ -540,3 +540,61 @@ fn habit_gap_only_creates_current_card_and_keeps_history() -> Result<()> {
     assert!(snapshot(&c)?.rows.contains_key("occ:x:2026-01-09"));
     Ok(())
 }
+#[test]
+fn trash_preserves_time_and_restore_does_not_restart_timer() -> Result<()> {
+    let mut c = mem();
+    task(&mut c, "x")?;
+    let at = now();
+    go(&mut c, start("x", false), at)?;
+    go(&mut c, json!({"type":"deleteTask","id":"x"}), at + 3000)?;
+    let rows = snapshot(&c)?.rows;
+    assert_eq!(rows["t:x"]["removed"], true);
+    assert_eq!(rows["timer:x"]["status"], "finished");
+    assert!(rows
+        .iter()
+        .any(|(k, v)| k.starts_with("s:") && v["task"] == "x" && v["elapsed"] == 3000));
+    assert!(go(&mut c, start("x", false), at + 4000).is_err());
+    assert!(go(
+        &mut c,
+        json!({"type":"put","key":"t:x","value":{"title":"stale"}}),
+        at + 4000
+    )
+    .is_err());
+    go(&mut c, json!({"type":"restoreTask","id":"x"}), at + 5000)?;
+    let rows = snapshot(&c)?.rows;
+    assert_eq!(rows["t:x"]["removed"], false);
+    assert_eq!(rows["timer:x"]["status"], "finished");
+    verify(&c)
+}
+#[test]
+fn deleted_occurrence_skips_review_and_does_not_cancel_template() -> Result<()> {
+    use chrono::{Local, TimeZone};
+    let at = Local
+        .with_ymd_and_hms(2026, 1, 1, 12, 0, 0)
+        .single()
+        .unwrap()
+        .timestamp_millis();
+    let mut c = mem();
+    go(
+        &mut c,
+        json!({"type":"put","key":"routine:r","value":{"title":"Habit","start":"2026-01-01","state":"active","policy":"habit","repeat":"daily"}}),
+        at,
+    )?;
+    go(
+        &mut c,
+        json!({"type":"deleteTask","id":"occ-r-2026-01-01"}),
+        at,
+    )?;
+    go(&mut c, json!({"type":"baseline"}), at)?;
+    assert_eq!(snapshot(&c)?.rows["base:2026-01-01"]["plan"], json!([]));
+    go(
+        &mut c,
+        json!({"type":"review","value":{"day":"2026-01-01","status":"submitted","outcomes":{}}}),
+        at,
+    )?;
+    go(&mut c, json!({"type":"tick"}), at + 86400000)?;
+    let rows = snapshot(&c)?.rows;
+    assert_eq!(rows["t:occ-r-2026-01-01"]["removed"], true);
+    assert!(rows.contains_key("t:occ-r-2026-01-02"));
+    verify(&c)
+}

@@ -78,6 +78,7 @@ impl Edit<'_> {
             for (key, t) in self.list("t:")? {
                 let id = &key[2..];
                 if t["suppressed"] == true
+                    || t["removed"] == true
                     || t["archived"] == true
                     || !t["done"].is_null()
                     || (!planned.contains(id) && t["occurrence"] != d)

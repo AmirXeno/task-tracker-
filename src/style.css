@@ -547,6 +547,13 @@ dialog {
   border-radius: var(--radius);
   box-shadow: 0 12px 50px #0005;
 }
+button.danger {
+  background: #ac2438;
+  color: white;
+}
+button.danger:hover {
+  background: #8c1a2e;
+}
 dialog::backdrop {
   background: #090b167d;
 }

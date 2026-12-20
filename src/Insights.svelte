@@ -81,11 +81,20 @@
     ),
     ids = $derived(new Set(filtered.map((t) => t.id)));
   let inRange = (d: string) => d >= first && d <= last;
+  function matchesHistory(id: string) {
+    const t = read("t:" + id);
+    return (
+      ids.has(id) ||
+      (t.removed &&
+        (!filter || t.project === filter) &&
+        (!category || t.category === category))
+    );
+  }
   let logs = $derived(
     entries.filter(
       (e) =>
         (!filter && !category) ||
-        ids.has(e.task) ||
+        matchesHistory(e.task) ||
         (!e.task &&
           (!filter || e.project === filter) &&
           (!category || e.category === category)),
@@ -521,7 +530,7 @@
             </small>{/if}
         </article>{:else}<p>No scheduled work.</p>{/each}
       <h3>Time entries</h3>
-      {#each list("s").filter((s) => ids.has(s.task) && (s.ranges?.length ? s.ranges.some(([a, b]: number[]) => a < edge(shift(selected, 1)) && b > edge(selected)) : s.day === selected)) as s (selected + s.id)}
+      {#each list("s").filter((s) => matchesHistory(s.task) && (s.ranges?.length ? s.ranges.some(([a, b]: number[]) => a < edge(shift(selected, 1)) && b > edge(selected)) : s.day === selected)) as s (selected + s.id)}
         <TimeEntry entry={s} day={selected} />
       {:else}<small>No finished entries for this day.</small>{/each}
       {#each list("completion").filter((c) => c.legacy && (c.day || tracking(c.at, boundary)) === selected) as c (c.id)}

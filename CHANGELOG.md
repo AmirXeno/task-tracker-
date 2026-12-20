@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add confirmed task deletion, a Delete shortcut and restoration from Archive → Trash. Preserve timer history and recurring templates.
+
 - Stop backfilling missed daily routine cards and keep past occurrences out of active lists, planning, reminders and card ordering. Preserve recurring task policies and history.
 
 - Add persistent board reminders, partial time-off clearing, occurrence recovery, offline import conflict review and portable rollback verification.

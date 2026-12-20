@@ -8,6 +8,12 @@ pub type Rows = BTreeMap<String, V>;
 #[derive(Deserialize, Debug)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Action {
+    DeleteTask {
+        id: String,
+    },
+    RestoreTask {
+        id: String,
+    },
     ClearOff {
         start: String,
         end: String,
@@ -159,6 +165,7 @@ impl<'a> Edit<'a> {
     pub fn task(&self, id: &str) -> Result<V> {
         let t = self.get(&format!("t:{id}"))?;
         ensure!(t.is_object(), "Missing task");
+        ensure!(t["removed"] != true, "Task is in Trash. Restore it first.");
         Ok(t)
     }
     pub fn commit(self, op: &str) -> Result<Update> {
@@ -252,6 +259,10 @@ pub fn put_record(e: &mut Edit, key: String, mut v: V) -> Result<()> {
             );
             if prefix == "t" {
                 let old = e.get(&key)?;
+                ensure!(
+                    old["removed"] != true && v["removed"] != true,
+                    "Use Trash to restore a deleted task"
+                );
                 ensure!(old["done"] == v["done"], "Use completion command");
                 if let Some(day) = v["due"].as_str().filter(|d| !d.is_empty()) {
                     crate::domain::date(day)?;

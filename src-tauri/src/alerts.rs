@@ -61,6 +61,7 @@ pub fn apply_with_alerts(c: &mut Connection, r: Request, at: i64) -> Result<(Upd
             | Action::Timer { .. }
             | Action::Control { .. }
             | Action::Finish { .. }
+            | Action::DeleteTask { .. }
             | Action::Tick
     );
     if !relevant {
@@ -109,7 +110,7 @@ pub fn apply_with_alerts(c: &mut Connection, r: Request, at: i64) -> Result<(Upd
             _ => continue,
         };
         let task = e
-            .task(id)
+            .get(&format!("t:{id}"))
             .ok()
             .and_then(|v| v["title"].as_str().map(str::to_owned))
             .unwrap_or_else(|| "QuestHUD Next".into());

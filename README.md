@@ -14,6 +14,12 @@ A local Windows task manager with a main window, independently filtered floating
 6. Starting a task pauses other running timers by default. Choose parallel timing explicitly for overlapping work. Breaks do not count toward effort. A recovered running interval needs attention. Check it before adding any unrecorded time manually.
 7. First work captures the daily plan. Review the Inbox when useful, record outcomes, leave a note for tomorrow and reschedule carryover manually. Daily capacity uses weekday hours. The default day starts at 04:00. Board reminders follow wall-clock time.
 
+## Delete and restore tasks
+
+Open a saved task with ••• and choose Delete task → Move to Trash. The Delete key opens the same confirmation for a selected card when shortcuts are enabled. Cancel keeps your draft. Deletion discards unsaved edits, stops the task timer and keeps recorded time. Deleting a routine occurrence leaves its template and later dates intact.
+
+Open Archive → Trash → Restore to recover a task with its saved allocations and completion state. Timers stay stopped. If the original column was removed, the card returns to the first column. Trash has no automatic expiry.
+
 ## Catch up on reviews
 
 Open Review and choose a pending date, or use Show all for the full list. Today and the widget also link to pending reviews. The queue includes dates with no task activity from your tracking start onward. Days off are excluded. Snooze delays prompts while keeping the queue visible.
