@@ -1,12 +1,14 @@
 [package]
 name="questhud-next"
-version="0.1.0"
+version="0.2.0"
 edition="2021"
 [features]
 custom-protocol= ["tauri/custom-protocol"]
 [build-dependencies]
 tauri-build = {version="2",features= [] }
 [dependencies]
+ring="0.17"
+semver="1"
 tauri= {version="2",features= ["tray-icon", "image-png"] }
 tauri-plugin-single-instance="2"
 tauri-plugin-notification="2"

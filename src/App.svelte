@@ -3,6 +3,7 @@
   import { planGroups } from "./model.svelte";
   import Planner from "./Planner.svelte";
   import DayActions from "./DayActions.svelte";
+  import Updates from "./Updates.svelte";
   import Startup from "./Startup.svelte";
   import TimeEntry from "./TimeEntry.svelte";
   import { invoke } from "@tauri-apps/api/core";
@@ -1204,6 +1205,7 @@
         {:else if page === "Settings"}
           <h2>This computer</h2>
           <Startup />
+          <Updates />
           <div class="inline wrap">
             <button onclick={() => edit("prefs", { id: "general", ...prefs })}>
               Timers, reminders & keys

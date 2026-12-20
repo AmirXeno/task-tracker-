@@ -35,3 +35,7 @@ Create a database backup first. Use a known compatible previous executable and i
 ~~~
 
 After verification, choose Pause timers and quit from the tray. Repeat without -CheckOnly. The script rechecks the digest, replaces only the portable binary and saves the displaced executable beside it. Keep the printed path and checksum to reverse the swap. Restart and check recent history. This does not migrate or replace SQLite or change startup shortcuts. Use a compatible profile snapshot if a newer schema prevents launch.
+
+## In-app update rollback
+
+Quit from the tray. Keep a separate copy of the current profile before rollback. In the application folder, rename the failed executable and copy the matching QuestHUD-Next-previous-*.exe back to the original filename. Use the existing profile for compatible versions. If a schema change prevents opening it, follow the SQLite restore procedure with the matching %LOCALAPPDATA%\local.questhud.next\backups\before-update-*.sqlite file. Restoring a snapshot loses later edits. Retain the newer profile for reconciliation. Never upload these backups to releases.

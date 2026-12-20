@@ -1,8 +1,12 @@
-# QuestHUD Next · 0.1.0 Windows pilot
+# QuestHUD Next · 0.2.0 for Windows
 
-A local Windows task manager with a main window, independently filtered floating widget and tray. No account is needed. This pilot runs beside the Python/Qt QuestHUD installation. Its separate profile starts empty. Start with Windows is optional and detects existing shortcuts.
+A local Windows task manager with a main window, independently filtered floating widget and tray. No account is needed. Next is the primary application. It keeps its own profile separate from legacy Python/Qt data. Start with Windows is optional and detects existing shortcuts.
 
 [Set up the optional sync server](sync/SETUP.md) · [Database schema](sync/supabase.sql) · [Access checks](sync/verify.sql)
+
+## Updates
+
+Use **Settings → This computer → Check for updates** to check stable [GitHub releases](https://github.com/AmirXeno/task-tracker-/releases). Checking is manual and optional. Save drafts and pause timers before choosing Install and restart. Windows x64 builds verify the signature, back up SQLite and keep the previous executable. Use a writable folder. Builds before 0.2.0 need one manual upgrade. See [releasing](RELEASING.md) and [recovery](RECOVERY.md).
 
 ## Try it safely
 

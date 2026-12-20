@@ -7,6 +7,7 @@ mod migrate;
 mod reviews;
 mod startup;
 mod store;
+mod updates;
 use anyhow::{ensure, Context, Result};
 use rusqlite::Connection;
 use serde_json::{json, Value as V};
@@ -282,6 +283,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
+            updates::update,
             load,
             dispatch,
             archive,
