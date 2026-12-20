@@ -598,3 +598,58 @@ fn deleted_occurrence_skips_review_and_does_not_cancel_template() -> Result<()> 
     assert!(rows.contains_key("t:occ-r-2026-01-02"));
     verify(&c)
 }
+#[test]
+fn trash_expiry_and_planning_links() -> Result<()> {
+    let mut c = mem();
+    let at = now();
+    let end = at + 30 * 86400000;
+    let plan = |key: &str, restore: bool| json!({"type":"planTrash","key":key,"restore":restore});
+    for key in ["project:p", "goal:g", "period:d"] {
+        go(
+            &mut c,
+            json!({"type":"put","key":key,"value":{"title":"Private"}}),
+            at,
+        )?;
+        go(&mut c, plan(key, false), at)?;
+    }
+    go(
+        &mut c,
+        json!({"type":"put","key":"t:a","value":{"title":"Keep","project":"p"}}),
+        at,
+    )?;
+    task(&mut c, "b")?;
+    go(&mut c, json!({"type":"deleteTask","id":"b"}), at)?;
+    assert!(go(&mut c, plan("t:a", false), at).is_err());
+    assert!(go(
+        &mut c,
+        json!({"type":"put","key":"goal:g","value":{"title":"stale"}}),
+        at
+    )
+    .is_err());
+    go(&mut c, json!({"type":"tick"}), end - 1)?;
+    assert_eq!(snapshot(&c)?.rows["period:d"]["title"], "Private");
+    go(&mut c, plan("project:p", true), end - 1)?;
+    assert!(go(&mut c, plan("goal:g", true), end).is_err());
+    go(&mut c, json!({"type":"recover"}), end)?;
+    let rows = snapshot(&c)?.rows;
+    assert_eq!(rows["t:a"]["project"], "p");
+    assert_eq!(rows["project:p"]["removed"], false);
+    for key in ["period:d", "goal:g", "t:b"] {
+        assert_eq!(rows[key]["purged"], true);
+        assert_ne!(rows[key]["title"], "Private");
+    }
+    assert!(go(&mut c, json!({"type":"restoreTask","id":"b"}), end + 1).is_err());
+    assert!(go(&mut c, json!({"type":"tick"}), end + 1)?.rows.is_empty());
+    verify(&c)
+}
+#[test]
+fn legacy_trash_uses_updated_timestamp() -> Result<()> {
+    let mut c = mem();
+    c.execute(
+        "INSERT INTO records VALUES('t:old',?)",
+        [json!({"title":"Old","removed":true,"updated":now()-31*86400000}).to_string()],
+    )?;
+    go(&mut c, json!({"type":"tick"}), now())?;
+    assert_eq!(snapshot(&c)?.rows["t:old"]["purged"], true);
+    Ok(())
+}

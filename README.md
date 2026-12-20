@@ -14,11 +14,15 @@ A local Windows task manager with a main window, independently filtered floating
 6. Starting a task pauses other running timers by default. Choose parallel timing explicitly for overlapping work. Breaks do not count toward effort. A recovered running interval needs attention. Check it before adding any unrecorded time manually.
 7. First work captures the daily plan. Review the Inbox when useful, record outcomes, leave a note for tomorrow and reschedule carryover manually. Daily capacity uses weekday hours. The default day starts at 04:00. Board reminders follow wall-clock time.
 
-## Delete and restore tasks
+## Delete and restore tasks and planning items
 
 Open a saved task with ••• and choose Delete task → Move to Trash. The Delete key opens the same confirmation for a selected card when shortcuts are enabled. Cancel keeps your draft. Deletion discards unsaved edits, stops the task timer and keeps recorded time. Deleting a routine occurrence leaves its template and later dates intact.
 
-Open Archive → Trash → Restore to recover a task with its saved allocations and completion state. Timers stay stopped. If the original column was removed, the card returns to the first column. Trash has no automatic expiry.
+In Planning, choose Delete next to a goal, period or project, including inside the archived section. Confirm Move to Trash. Linked items remain available. Restoring reconnects unchanged links. A filter for a deleted project falls back to all projects.
+
+Open Archive → Trash → Restore within 30 days of deletion. Restored tasks keep saved allocations and completion state. Timers stay stopped. If the original column was removed, the card returns to the first column. Regular archived items do not expire.
+
+Cleanup runs at startup and on the next maintenance tick after 30 days. Existing Trash entries use their last update time. Expiry replaces the item with a deletion marker to prevent accidental recreation and keep time references valid. The app cannot restore an expired item from Trash. This is not a secure erase of backups, event history, logged time or previous exports.
 
 ## Catch up on reviews
 

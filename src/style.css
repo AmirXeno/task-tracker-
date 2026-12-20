@@ -668,8 +668,17 @@ p[role="alert"] {
   flex-wrap: wrap;
   padding: 6px;
 }
-.widget select {
-  flex: 1;
+.widget-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+  flex: 0 0 auto;
+}
+.widget-filters button {
+  gap: 6px;
+  color: var(--sub);
+  overflow: hidden;
+  font-size: 12px;
 }
 .widget .time {
   font-size: 13px;

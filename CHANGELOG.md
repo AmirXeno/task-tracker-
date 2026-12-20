@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add project, goal and period deletion and restore. Expire Trash after 30 days and show each item's expiry date.
+- Keep all three widget filters the same size and reserve extra vertical space for tasks.
+
 - Add confirmed task deletion, a Delete shortcut and restoration from Archive → Trash. Preserve timer history and recurring templates.
 
 - Stop backfilling missed daily routine cards and keep past occurrences out of active lists, planning, reminders and card ordering. Preserve recurring task policies and history.

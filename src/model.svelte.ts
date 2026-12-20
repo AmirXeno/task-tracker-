@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 export type Row = Record<string, any>;
 export type Task = Row & { id: string; title: string };
 export type Cmd =
+  | { type: "planTrash"; key: string; restore: boolean }
   | { type: "deleteTask" | "restoreTask"; id: string }
   | { type: "clearOff"; start: string; end: string }
   | { type: "reorder"; id: string; before: string }
@@ -63,12 +64,21 @@ export const baseBoard = {
   title: "My board",
   columns: ["Backlog", "Ready", "In progress", "Waiting", "Done"],
 };
-export function list(group: string): Task[] {
+export const planGroups = ["period", "goal", "project"];
+export function list(group: string, includeTrash = false): Task[] {
   return Object.entries(model.rows)
-    .filter(([k]) => k.startsWith(group + ":"))
+    .filter(
+      ([k, v]) =>
+        k.startsWith(group + ":") &&
+        !v.purged &&
+        (includeTrash || !v.removed || !planGroups.includes(group)),
+    )
     .map(([k, v]) => ({ ...v, id: k.slice(group.length + 1) }) as Task);
 }
-export const read = (k: string) => model.rows[k] || {};
+export const read = (k: string) => {
+  const row = model.rows[k];
+  return row?.removed && planGroups.includes(k.split(":")[0]) ? {} : row || {};
+};
 export const local = (d: Date) =>
   [
     d.getFullYear(),

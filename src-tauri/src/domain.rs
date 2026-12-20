@@ -63,7 +63,35 @@ fn due(r: &V, d: NaiveDate) -> bool {
         _ => true,
     }
 }
+const RETENTION: i64 = 30 * 86400000;
+fn trash_deadline(row: &V) -> i64 {
+    row["deletedAt"]
+        .as_i64()
+        .or_else(|| row["updated"].as_i64())
+        .unwrap_or(i64::MAX)
+        .saturating_add(RETENTION)
+}
 impl Edit<'_> {
+    fn expire_trash(&mut self) -> Result<()> {
+        // Keep only a deletion marker so offline replicas and references to logged time remain valid.
+        let keys = {
+            let mut query=self.c.prepare("SELECT k FROM records WHERE (k GLOB 't:*' OR k GLOB 'goal:*' OR k GLOB 'period:*' OR k GLOB 'project:*') AND json_extract(body,'$.removed')=1 AND json_extract(body,'$.purged') IS NOT 1 AND coalesce(json_extract(body,'$.deletedAt'),json_extract(body,'$.updated'))<=?")?;
+            let rows = query.query_map([self.at - RETENTION], |r| r.get::<_, String>(0))?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        for key in keys {
+            let row = self.get(&key)?;
+            if row["removed"] != true || trash_deadline(&row) > self.at {
+                continue;
+            }
+            let mut marker = json!({"removed":true,"purged":true,"updated":self.at});
+            if key.starts_with("t:") {
+                marker["title"] = json!("Deleted task");
+            }
+            self.put(&key, marker);
+        }
+        Ok(())
+    }
     pub fn finish(&mut self, id: String, d: &str, capture: bool) -> Result<()> {
         let mut t = self.task(&id)?;
         if t["done"].is_null() {
@@ -304,6 +332,33 @@ impl Edit<'_> {
             prefs["boundary"].as_i64().unwrap_or(4).clamp(0, 23),
         );
         match a {
+            Action::PlanTrash { key, restore } => {
+                ensure!(
+                    key.split_once(':')
+                        .is_some_and(|(group, id)| matches!(group, "goal" | "period" | "project")
+                            && !id.is_empty()),
+                    "Invalid planning item"
+                );
+                let mut row = self.get(&key)?;
+                ensure!(
+                    row["title"].is_string() && row["purged"] != true,
+                    "Item no longer available"
+                );
+                ensure!(
+                    (row["removed"] == true) == restore,
+                    "Item changed. Refresh first."
+                );
+                if restore {
+                    ensure!(
+                        self.at < trash_deadline(&row),
+                        "Trash recovery period ended"
+                    );
+                }
+                row["removed"] = json!(!restore);
+                row["deletedAt"] = if restore { V::Null } else { json!(self.at) };
+                row["updated"] = json!(self.at);
+                self.put(&key, row);
+            }
             Action::DeleteTask { id } => {
                 let mut task = self.task(&id)?;
                 let key = format!("timer:{id}");
@@ -312,6 +367,7 @@ impl Edit<'_> {
                     self.end(&key, timer);
                 }
                 task["removed"] = json!(true);
+                task["deletedAt"] = json!(self.at);
                 task["updated"] = json!(self.at);
                 self.put(&format!("t:{id}"), task);
             }
@@ -319,6 +375,11 @@ impl Edit<'_> {
                 let key = format!("t:{id}");
                 let mut task = self.get(&key)?;
                 ensure!(task["removed"] == true, "Task is not in Trash");
+                ensure!(
+                    task["purged"] != true && self.at < trash_deadline(&task),
+                    "Trash recovery period ended"
+                );
+                task["deletedAt"] = V::Null;
                 if let Some(board) = task["board"]
                     .as_str()
                     .filter(|id| !id.is_empty() && *id != "main")
@@ -675,6 +736,7 @@ impl Edit<'_> {
             }
             Action::PauseAll => self.pause_others("")?,
             Action::Tick | Action::Recover => {
+                self.expire_trash()?;
                 let recovery = matches!(a, Action::Recover);
                 for (k, mut x) in self.timers()? {
                     if x["status"] == "running" && recovery {

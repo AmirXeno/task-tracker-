@@ -1,5 +1,6 @@
 <script lang="ts">
   import { archiveCards, historicalHabit } from "./planning";
+  import { planGroups } from "./model.svelte";
   import Planner from "./Planner.svelte";
   import DayActions from "./DayActions.svelte";
   import Startup from "./Startup.svelte";
@@ -123,7 +124,18 @@
     mode = $derived(appearance.mode || "dark");
   let allTasks = $derived(list("t")),
     trash = $derived(
-      allTasks.filter((t) => t.removed).sort((a, b) => b.updated - a.updated),
+      ["t", ...planGroups]
+        .flatMap((group) =>
+          (group === "t" ? allTasks : list(group, true))
+            .filter((t) => t.removed)
+            .map((t) => ({
+              ...t,
+              group,
+              deletedAt: t.deletedAt ?? t.updated,
+              occurrence: t.occurrence,
+            })),
+        )
+        .sort((a, b) => b.deletedAt - a.deletedAt),
     ),
     tasks = $derived(
       allTasks
@@ -142,7 +154,10 @@
     inbox = $derived(
       currentTasks.filter((x) => x.inbox && !x.done && !x.archived),
     );
-  let filter = $derived(settings.project ?? workspace.project ?? ""),
+  let filter = $derived(
+      projects.find((p) => p.id === (settings.project ?? workspace.project))
+        ?.id ?? "",
+    ),
     historyItems = $derived(
       tasks.filter(
         (t) =>
@@ -280,16 +295,27 @@
     dialog?.querySelector<HTMLInputElement>("input")?.focus();
   }
   let deleting = $state(false);
-  async function deleteTask() {
-    if (JSON.stringify(read("t:" + draft.id)) !== was) {
-      model.error = "Task changed. Reopen it before deleting.";
+  async function deleteItem() {
+    const key = source + ":" + draft.id;
+    if (JSON.stringify(read(key)) !== was) {
+      model.error = "Item changed. Reopen it before deleting.";
       return;
     }
-    if (await send({ type: "deleteTask", id: draft.id })) {
+    if (
+      await send(
+        source === "t"
+          ? { type: "deleteTask", id: draft.id }
+          : { type: "planTrash", key, restore: false },
+      )
+    ) {
       close();
       chosen = "";
       message = "Moved to Trash · Restore from Archive";
     }
+  }
+  async function confirmPlanDelete(group: string, item: Row) {
+    deleting = true;
+    await edit(group, item);
   }
   function close() {
     deleting = false;
@@ -722,7 +748,7 @@
       </button>
     </div>
     {#if running}{@render session(running)}{/if}
-    {#if !collapsed}<div class="inline">
+    {#if !collapsed}<div class="widget-filters">
         <select
           aria-label="Widget view"
           value={page}
@@ -742,7 +768,21 @@
             >
               {p.title}
             </option>{/each}
-        </select><button
+        </select>
+        <select
+          aria-label="Widget category"
+          value={settings.category || ""}
+          onchange={(e) => setting("category", e.currentTarget.value)}
+        >
+          <option value="">
+            All categories
+          </option>{#each list("category").filter((x) => !x.archived) as c}<option
+              value={c.id}
+            >
+              {c.title}
+            </option>{/each}
+        </select>
+        <button
           title="Appearance"
           onclick={() => {
             show("style");
@@ -751,22 +791,9 @@
               .catch(() => {});
           }}
         >
-          <Settings2 size={16} />
+          <Settings2 size={16} /> Appearance
         </button>
       </div>
-      <select
-        aria-label="Widget category"
-        value={settings.category || ""}
-        onchange={(e) => setting("category", e.currentTarget.value)}
-      >
-        <option value="">
-          All categories
-        </option>{#each list("category").filter((x) => !x.archived) as c}<option
-            value={c.id}
-          >
-            {c.title}
-          </option>{/each}
-      </select>
       <div class="scroll">
         {#if page === "Sessions"}
           {#each list("s")
@@ -934,14 +961,27 @@
           {#if page === "Archive"}
             <details>
               <summary>Trash · {trash.length}</summary>
-              {#each trash as t (t.id)}
+              <p>Items are permanently removed from Trash after 30 days.</p>
+              {#each trash as t (t.group + ":" + t.id)}
                 <article>
                   <span class="grow" dir="auto">{t.title}</span><small>
-                    {t.occurrence || ""}
+                    {t.group === "t" ? "Task" : t.group}
+                    {t.occurrence || ""} · Expires {new Date(
+                      t.deletedAt + 30 * 86400000,
+                    ).toLocaleDateString()}
                   </small>
                   <button
                     disabled={model.busy}
-                    onclick={() => send({ type: "restoreTask", id: t.id })}
+                    onclick={() =>
+                      send(
+                        t.group === "t"
+                          ? { type: "restoreTask", id: t.id }
+                          : {
+                              type: "planTrash",
+                              key: t.group + ":" + t.id,
+                              restore: true,
+                            },
+                      )}
                   >
                     Restore
                   </button>
@@ -952,11 +992,11 @@
           {#if layout === "Orbit"}
             {#if running}{@render session(running)}{/if}
             <div class="lanes">
-              {#each [...new Set(shown.map((t) => t.project || ""))] as id}<div
+              {#each [...new Set(shown.map( (t) => (title("project", t.project) ? t.project : "") ))] as id}<div
                   class="lane"
                 >
                   <h3>{title("project", id) || "Standalone"}</h3>
-                  {#each shown.filter((t) => (t.project || "") === id) as t (t.id)}{@render task(
+                  {#each shown.filter((t) => (title("project", t.project) ? t.project : "") === id) as t (t.id)}{@render task(
                       t,
                       true,
                     )}{/each}
@@ -1110,7 +1150,13 @@
                       })}
                   >
                     Archive
-                  </button>{/if}{#if group === "off"}<button
+                  </button>{/if}
+                {#if planGroups.includes(group)}<button
+                    onclick={() => confirmPlanDelete(group, p)}
+                  >
+                    Delete
+                  </button>{/if}
+                {#if group === "off"}<button
                     onclick={() => put("off:" + p.id, { ...p, removed: true })}
                   >
                     Remove time off
@@ -1147,6 +1193,11 @@
                     >
                       Restore{group === "routine" ? " paused" : ""}
                     </button>
+                    {#if planGroups.includes(group)}<button
+                        onclick={() => confirmPlanDelete(group, x)}
+                      >
+                        Delete
+                      </button>{/if}
                   </article>{/each}
               </details>{/if}
           {/each}
@@ -1243,7 +1294,7 @@
               ? "Task details"
               : source}
       </h2>
-      {#if modal === "editor" && source === "t" && !deleting && read("t:" + draft.id).title}
+      {#if modal === "editor" && (source === "t" || planGroups.includes(source)) && !deleting && read(source + ":" + draft.id).title}
         <button
           class="danger"
           onclick={() => {
@@ -1251,7 +1302,7 @@
             dialog.scrollTop = 0;
           }}
         >
-          Delete task
+          Delete {source === "t" ? "task" : source}
         </button>
       {/if}
       <button aria-label="Close" onclick={close}><X size={18} /></button>
@@ -1260,13 +1311,16 @@
       {#if deleting}
         <h3>Move <bdi>{draft.title}</bdi> to Trash?</h3>
         <p>
-          Restore it from Archive → Trash. Saved time entries stay in your
-          history. Unsaved edits will be discarded.
+          Restore it from Archive → Trash within 30 days. Unsaved edits will be
+          discarded.
+          {#if source === "t"}Saved time entries stay in your history.{:else}Linked
+            tasks and other planning items stay in place. Restoring this {source}
+            reconnects unchanged links.{/if}
         </p>
         {#if draft.routine || draft.habit}<p>
             Only this occurrence will be deleted. The schedule will continue.
           </p>{/if}
-        {#if timers.some((t) => t.task === draft.id)}<p>
+        {#if source === "t" && timers.some((t) => t.task === draft.id)}<p>
             This will stop the timer and save its recorded time.
           </p>{/if}
         {#if model.error}<p role="alert">{model.error}</p>{/if}
@@ -1274,7 +1328,7 @@
           <button disabled={model.busy} onclick={() => (deleting = false)}>
             Cancel
           </button>
-          <button disabled={model.busy} class="danger" onclick={deleteTask}>
+          <button disabled={model.busy} class="danger" onclick={deleteItem}>
             Move to Trash
           </button>
         </div>

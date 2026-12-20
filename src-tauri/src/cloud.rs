@@ -102,6 +102,15 @@ fn merge(base: &Rows, local: &Rows, remote: &Rows) -> Rows {
             out.insert(k.clone(), l.clone());
             continue;
         }
+        if l["purged"] == true || r["purged"] == true {
+            // A restore made before expiry wins over an offline cleanup pass.
+            if r["purged"] == true && l["removed"] != true
+                || l["purged"] == true && r["removed"] == true
+            {
+                out.insert(k.clone(), l.clone());
+            }
+            continue;
+        }
         let mut v = r.clone();
         let mut conflict = false;
         for (f, z) in l.as_object().unwrap() {
