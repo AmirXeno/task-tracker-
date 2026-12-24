@@ -1,8 +1,22 @@
-# QuestHUD Next · 0.2.0 for Windows
+# QuestHUD Next · 0.3.0 for Windows
 
 A local Windows task manager with a main window, independently filtered floating widget and tray. No account is needed. Next is the primary application. It keeps its own profile separate from legacy Python/Qt data. Start with Windows is optional and detects existing shortcuts.
 
 [Set up the optional sync server](sync/SETUP.md) · [Database schema](sync/supabase.sql) · [Access checks](sync/verify.sql)
+
+## Unfinished Tasks
+
+Open **Unfinished Tasks** beside Today. Filter by title, project, date and one or more review outcomes. A match can come from an older review. Each open task appears once with its latest outcome, next date and estimated remaining time. Expand History & checklist to see why it matched. Overdue tasks also appear when they have no scheduled date. The date range applies to the matching review, overdue deadline or next booking. Routine occurrences are hidden by default and cannot be moved in bulk.
+
+**Move dates** lets you select individual appointments. Check the original dates and minutes before applying. Unselected dates and deadlines stay in place. If two entries would land on the same task and day, choose a different date. An occupied destination is never silently overwritten.
+
+**Smart schedule** looks at today and the next seven tracking days. It subtracts scheduled work and projected routines from configured availability. Enter temporary total minutes for unconfigured days, choose any rest days, then select Recalculate. Blank limits stay unavailable. The planner skips active timers, existing current or future appointments, routines and tasks last marked Skipped. It places whole tasks in the first available slot. Adjust the 30-minute fallback for unknown or exhausted estimates before opening the preview. Review the load and exclusions before applying.
+
+Every bulk transfer first creates a local SQLite backup. A changed revision or day invalidates the preview. Cancel and reopen it to use fresh data. The operation commits through the same event log as the desktop and widget. No schema migration is required.
+
+## Local Codex skill
+
+Copy [skills/questhud](skills/questhud) to the Codex skills directory and start a fresh session. See the [skill installation guide](skills/questhud/README.md) for supported operations. The optional JSON client uses a local process with no network listener. Reads work alongside the app. Quit the desktop before applying offline edits.
 
 ## Updates
 

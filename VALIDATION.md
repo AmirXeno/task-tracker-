@@ -34,3 +34,9 @@ The Rust suite reported 20 passes, including overlapping exclusions, restoration
 ## Daily routine rollover
 
 The recurrence tests cover a long offline gap, 04:00 rollover, repeated ticks, independent obligations and time-off restoration. The active-list test distinguishes dated habits, undated legacy copies and independent work. Check that the calendar keeps dated entries and that a paused timer remains accessible across rollover.
+
+## Unfinished Tasks branch
+
+The branch passed five Node tests, the production UI build with zero Svelte diagnostics, and 32 Rust tests. The published release check is deliberately ignored before distribution. The new tests cover selective moves, rejection without partial writes, stale versions, repeated operations, historical filters, rest days, missing capacity, time fallback, offline lock and backup creation.
+
+On Windows the debug build with custom-protocol passed both native.mjs suites. Use node tests/native.mjs --unfinished for a disposable two-window check of review filtering, smart preview, cancellation, manual scheduling, saved minutes and restart. The general suite covered 84 layout, palette and mode combinations. The skill was also exercised on a disposable SQLite profile. Physical multi-monitor/DPI checks, multi-device cloud conflict tests and signed public upgrade testing remain separate release checks.

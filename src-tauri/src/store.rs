@@ -8,6 +8,14 @@ pub type Rows = BTreeMap<String, V>;
 #[derive(Deserialize, Debug)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Action {
+    Transfer {
+        today: String,
+        moves: Vec<crate::unfinished::Move>,
+    },
+    TaskBatch {
+        today: String,
+        changes: Vec<V>,
+    },
     PlanTrash {
         key: String,
         restore: bool,

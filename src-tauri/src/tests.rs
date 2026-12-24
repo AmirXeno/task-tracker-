@@ -711,3 +711,6 @@ fn routine_trash_stops_generation_preserves_history_and_skips_gap() -> Result<()
     assert!(go(&mut c, trash(true), at + 35 * day).is_err());
     verify(&c)
 }
+
+#[path = "unfinished_tests.rs"]
+mod unfinished_tests;
