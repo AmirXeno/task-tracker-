@@ -7,3 +7,5 @@ Read CLAUDE.md, README.md, RECOVERY.md and RELEASING.md for existing conventions
 - The offline CLI and desktop use the same OS file lock. Keep the editing allowlist narrow. Do not copy private profiles, credentials, signing files or debug output into Git.
 - Run npm test, npm run build and cargo test --locked --manifest-path src-tauri/Cargo.toml. For Windows integration, close QuestHUD, build debug with --features custom-protocol, then run node tests/native.mjs --unfinished and node tests/native.mjs. Use only a disposable debug profile. Release builds ignore QUESTHUD_TEST_PROFILE.
 - Check zero partial writes on conflicts, restart persistence, widget consistency and a verified backup before deploying. Record remaining gaps in VALIDATION.md. Keep the public skill in skills/questhud in sync with protocol changes.
+
+- For release automation, keep the workflow read-only and the offline signing identity outside the checkout. Run npm test and node scripts/release-version.mjs against a checkout with its first parent. Reinstall the reviewed local publisher after workflow or signing changes. See RELEASING.md.

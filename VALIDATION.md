@@ -40,3 +40,6 @@ The recurrence tests cover a long offline gap, 04:00 rollover, repeated ticks, i
 The branch passed five Node tests, the production UI build with zero Svelte diagnostics, and 32 Rust tests. The published release check is deliberately ignored before distribution. The new tests cover selective moves, rejection without partial writes, stale versions, repeated operations, historical filters, rest days, missing capacity, time fallback, offline lock and backup creation.
 
 On Windows the debug build with custom-protocol passed both native.mjs suites. Use node tests/native.mjs --unfinished for a disposable two-window check of review filtering, smart preview, cancellation, manual scheduling, saved minutes and restart. The general suite covered 84 layout, palette and mode combinations. The skill was also exercised on a disposable SQLite profile. Physical multi-monitor/DPI checks, multi-device cloud conflict tests and signed public upgrade testing remain separate release checks.
+
+## Signed releases
+The v0.3.0 public download passed check_public_release. The Windows publisher reproduced its signature and completed a scheduled no-op poll. Confirm the next real bump produces a candidate and signed public assets. A live upgrade with restart and profile rollback remains a separate disposable-profile check.
