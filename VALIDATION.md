@@ -43,3 +43,4 @@ On Windows the debug build with custom-protocol passed both native.mjs suites. U
 
 ## Signed releases
 The v0.3.0 public download passed check_public_release. The Windows publisher reproduced its signature and completed a scheduled no-op poll. Confirm the next real bump produces a candidate and signed public assets. A live upgrade with restart and profile rollback remains a separate disposable-profile check.
+The isolated publisher test uses an ephemeral identity and simulated GitHub responses to verify the complete candidate-to-download path, duplicate suppression and rejection of a fork. It never uses the production key.
