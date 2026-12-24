@@ -39,3 +39,9 @@ After verification, choose Pause timers and quit from the tray. Repeat without -
 ## In-app update rollback
 
 Quit from the tray. Keep a separate copy of the current profile before rollback. In the application folder, rename the failed executable and copy the matching QuestHUD-Next-previous-*.exe back to the original filename. Use the existing profile for compatible versions. If a schema change prevents opening it, follow the SQLite restore procedure with the matching %LOCALAPPDATA%\local.questhud.next\backups\before-update-*.sqlite file. Restoring a snapshot loses later edits. Retain the newer profile for reconciliation. Never upload these backups to releases.
+
+## Unfinished Tasks and local skill
+
+Bulk moves create snapshot backups and offline skill writes create skill-prefixed backups in the profile backups folder. If a batch result is unclear, inspect the schedule and revision before retrying. Reuse an operation ID only with the exact original payload. A stale revision requires a new preview. The writer.lock file can remain on disk between launches. The operating system releases its lock when the owner exits. Never delete the file to bypass a running process.
+
+For a local upgrade, preserve the current executable and its hash. If startup fails, quit and restore the known-good binary first. Retain the current profile and reconcile newer records before any database restore. Follow the isolated recovery steps above.

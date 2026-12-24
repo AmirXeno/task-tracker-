@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 export type Row = Record<string, any>;
 export type Task = Row & { id: string; title: string };
 export type Cmd =
+  | { type: "transfer"; today: string; moves: Row[] }
   | { type: "planTrash"; key: string; restore: boolean }
   | { type: "deleteTask" | "restoreTask"; id: string }
   | { type: "clearOff"; start: string; end: string }
@@ -153,14 +154,14 @@ export async function init() {
   }
 }
 let queue = Promise.resolve();
-export function send(action: Cmd) {
+export function send(action: Cmd, expected?: number) {
   const op = uid();
   const copy = $state.snapshot(action);
   const promise = queue.then(async () => {
     model.busy = true;
     try {
       const r = await invoke<Snapshot>("dispatch", {
-        request: { op, rev: model.rev, action: copy },
+        request: { op, rev: expected ?? model.rev, action: copy },
       });
       patch(r);
       return true;

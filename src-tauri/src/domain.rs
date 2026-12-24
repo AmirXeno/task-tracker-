@@ -170,7 +170,7 @@ impl Edit<'_> {
         }
         Ok(())
     }
-    fn generate(&mut self, today: &str) -> Result<()> {
+    pub(crate) fn generate(&mut self, today: &str) -> Result<()> {
         let today = date(today)?;
         let off = self.list("off:")?;
         for (key, mut r) in self.list("routine:")? {
@@ -338,6 +338,14 @@ impl Edit<'_> {
             prefs["boundary"].as_i64().unwrap_or(4).clamp(0, 23),
         );
         match a {
+            Action::Transfer { today, moves } => {
+                ensure!(today == d, "Day changed. Refresh preview.");
+                crate::unfinished::transfer(self, &d, moves)?;
+            }
+            Action::TaskBatch { today, changes } => {
+                ensure!(today == d, "Day changed. Refresh preview.");
+                crate::assistant::patch(self, changes, &d)?;
+            }
             Action::PlanTrash { key, restore } => {
                 ensure!(
                     key.split_once(':').is_some_and(|(group, id)| matches!(

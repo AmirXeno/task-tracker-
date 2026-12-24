@@ -1,6 +1,7 @@
 <script lang="ts">
   import { archiveCards, historicalHabit } from "./planning";
   import { planGroups } from "./model.svelte";
+  import Unfinished from "./Unfinished.svelte";
   import Planner from "./Planner.svelte";
   import DayActions from "./DayActions.svelte";
   import Updates from "./Updates.svelte";
@@ -66,6 +67,7 @@
   import Editor from "./Editor.svelte";
   const nav = [
     ["Today", CalendarDays],
+    ["Unfinished Tasks", Clock3],
     ["Inbox", Inbox],
     ["Board", Columns3],
     ["All tasks", ListChecks],
@@ -920,7 +922,9 @@
               </summary>{#each carry as t (t.id)}{@render task(t)}{/each}
             </details>{/if}
         {/if}
-        {#if page === "Board" || (layout === "Board" && page === "Today")}
+        {#if page === "Unfinished Tasks"}
+          <Unfinished {today} bind:query {edit} />
+        {:else if page === "Board" || (layout === "Board" && page === "Today")}
           <div class="inline wrap">
             <select aria-label="Board" bind:value={selectedBoard}>
               {#each boardList as b}<option value={b.id}>

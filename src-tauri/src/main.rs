@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod alerts;
+mod assistant;
 mod cloud;
 mod desktop;
 mod domain;
@@ -7,6 +8,7 @@ mod migrate;
 mod reviews;
 mod startup;
 mod store;
+mod unfinished;
 mod updates;
 use anyhow::{ensure, Context, Result};
 use rusqlite::Connection;
@@ -270,7 +272,20 @@ fn profile(app: &AppHandle) -> Result<std::path::PathBuf> {
     }
     Ok(app.path().app_local_data_dir()?)
 }
+#[tauri::command]
+fn unfinished_view(state: State<Db>, options: V) -> Result<V, String> {
+    db(&state)
+        .and_then(|c| assistant::query(&c, &options, now()))
+        .map_err(|e| e.to_string())
+}
 fn main() {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|x| x == "--questhud-json")
+    {
+        assistant::cli();
+        return;
+    }
     let builder = tauri::Builder::default();
     let builder = if cfg!(debug_assertions) && std::env::var_os("QUESTHUD_TEST_PROFILE").is_some() {
         builder
@@ -285,6 +300,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             updates::update,
             load,
+            unfinished_view,
             dispatch,
             archive,
             window_action,
@@ -296,6 +312,7 @@ fn main() {
         .setup(|app| {
             let dir = profile(app.handle())?;
             std::fs::create_dir_all(&dir)?;
+            app.manage(assistant::owner(&dir)?);
             let mut c = open(&dir.join("questhud.sqlite"))?;
             let rev = revision(&c)?;
             apply(

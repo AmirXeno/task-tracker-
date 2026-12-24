@@ -70,6 +70,12 @@ for (const restart of [false, true]) {
     }
     const click = async (s) => p.locator(s).first().click();
     const nav = async (name) => click('aside [title="' + name + '"]');
+    if (process.argv.includes("--unfinished")) {
+      const { checkUnfinished } = await import("./unfinished.mjs");
+      await checkUnfinished(p, widget, nav, restart);
+      assert.deepEqual(errors, []);
+      continue;
+    }
     if (restart) {
       await p.locator('[data-layout="Daybook"][data-theme="Carbon"]').waitFor();
       await nav("Review");
