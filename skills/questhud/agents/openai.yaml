@@ -1,0 +1,4 @@
+interface:
+  display_name: "QuestHUD"
+  short_description: "Inspect QuestHUD plans and safely reschedule open tasks"
+  default_prompt: "Use $questhud to check my schedule and show unfinished tasks."
