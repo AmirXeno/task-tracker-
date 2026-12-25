@@ -47,3 +47,5 @@ The isolated publisher test uses an ephemeral identity and simulated GitHub resp
 
 ## 0.4.0
 GitHub-hosted isolated signing replaces the historical local publisher. The scheduler uses existing allocation rows with no schema change. Unit tests cover due-date ordering, buffer and rest limits, splits, repeat warnings, rollback and historical retention. Run both native suites on disposable profiles and check the public signature after publishing. A live-profile upgrade is deliberately separate.
+
+The hosted Windows runner refused WebView2 test connections even with the runtime present. CI uses the isolated Svelte and Rust scheduling test instead. Run npx playwright install chromium --only-shell followed by node tests/smart-ui.mjs after building debug. Full widget and restart verification requires an interactive desktop.

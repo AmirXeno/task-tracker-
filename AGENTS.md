@@ -10,4 +10,4 @@ Read CLAUDE.md, README.md, RECOVERY.md and RELEASING.md for existing conventions
 
 - Keep signing isolated in the main-only production-release job, without checkout or repository permissions. Only publication receives contents write. See RELEASING.md.
 
-- Smart Schedule v2 lives in src-tauri/src/smart.rs. Keep previews read-only, transfer all split parts atomically and preserve protocol 1 compatibility. Version bumps run both disposable native tests before publication.
+- Smart Schedule v2 lives in src-tauri/src/smart.rs. Keep previews read-only, transfer all split parts atomically and preserve protocol 1 compatibility. Version bumps run node tests/smart-ui.mjs against the debug executable with Playwright Chromium on a synthetic database. Run the separate native suites on a Windows desktop with WebView2 debugging available.
