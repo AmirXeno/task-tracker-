@@ -22,12 +22,20 @@ jobs:
           node-version: '26'
       - id: release
         env:
-          PREVIOUS_MAIN: ${{ github.event.before }}
+          PREVIOUS_MAIN: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: node scripts/release-version.mjs
       - run: npm ci
       - run: npm test
       - run: npm run build
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Exercise scheduler UI and Rust on a disposable profile
+        if: steps.release.outputs.bump == 'true'
+        run: |
+          cargo build --locked --manifest-path src-tauri/Cargo.toml --features custom-protocol
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npx --no-install playwright install chromium --only-shell
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node tests/smart-ui.mjs
       - name: Build Windows update
         if: github.event_name == 'push' && steps.release.outputs.bump == 'true'
         run: cargo build --locked --manifest-path src-tauri/Cargo.toml --release --features custom-protocol

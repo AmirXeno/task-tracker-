@@ -34,9 +34,15 @@ pub fn query(c: &rusqlite::Connection, q: &V, at: i64) -> Result<V> {
         "unfinished" | "suggest" | "view" => {
             let items = work(&snap.rows, &today, minutes);
             if cmd != "unfinished" {
-                let days = calendar(&tx, at, &today, 8, false)?;
+                let horizon = q["horizon"].as_u64().unwrap_or(8);
+                ensure!((1..=90).contains(&horizon), "Choose 1–90 days");
+                let mut days = calendar(&tx, at, &today, horizon, false)?;
                 if cmd == "suggest" {
-                    out["proposal"] = suggest(&items, &days, q)?;
+                    out["proposal"] = if q["strategy"].is_null() {
+                        suggest(&items, &days, q)?
+                    } else {
+                        smart::plan(&items, &mut days, q)?
+                    };
                 }
                 out["days"] = V::Array(days);
             }

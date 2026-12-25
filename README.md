@@ -1,4 +1,4 @@
-# QuestHUD Next · 0.3.0 for Windows
+# QuestHUD Next · 0.4.0 for Windows
 
 A local Windows task manager with a main window, independently filtered floating widget and tray. No account is needed. Next is the primary application. It keeps its own profile separate from legacy Python/Qt data. Start with Windows is optional and detects existing shortcuts.
 
@@ -10,7 +10,12 @@ Open **Unfinished Tasks** beside Today. Filter by title, project, date and one o
 
 **Move dates** lets you select individual appointments. Check the original dates and minutes before applying. Unselected dates and deadlines stay in place. If two entries would land on the same task and day, choose a different date. An occupied destination is never silently overwritten.
 
-**Smart schedule** looks at today and the next seven tracking days. It subtracts scheduled work and projected routines from configured availability. Enter temporary total minutes for unconfigured days, choose any rest days, then select Recalculate. Blank limits stay unavailable. The planner skips active timers, existing current or future appointments, routines and tasks last marked Skipped. It places whole tasks in the first available slot. Adjust the 30-minute fallback for unknown or exhausted estimates before opening the preview. Review the load and exclusions before applying.
+**Smart Schedule v2** previews the selected work over 1–90 tracking days (7 including today by default). Balanced favors lighter days by projected utilization. ASAP uses the earliest fitting day in priority order. Deadline-driven handles earliest deadlines first. All modes prefer on-time placement and flag unavoidable lateness. They skip active timers, existing current or future bookings, routines and tasks last marked Skipped or Done.
+
+- Enter total minutes per day or use Fill & recalculate for all blank days in the preview. No limit means no scheduling on that day. Defaults reserve 20%, protect Friday and reduce Sunday, Tuesday and Thursday by 25% before the buffer. Existing bookings and projected routines consume the budget. Today is capped by the minutes left until your tracking day ends.
+- A major task has at least 60 minutes remaining. Each part uses one of three default major slots that day. Existing allocations of at least 60 minutes count toward the cap. Change the 30-minute estimate fallback before opening the preview. The warning counts distinct recorded rescheduling days (default 3).
+- A whole task is preferred if it fits before the deadline. Otherwise the planner can split across dates with a 30-minute minimum per part. Parts must stay together and sum to the estimate. Unplaceable work stays untouched. Explanations describe the original proposal. Recalculate after changing preferences and use Apply to commit. Preferences stay on this device. Temporary date limits last for the current page only.
+
 
 Every bulk transfer first creates a local SQLite backup. A changed revision or day invalidates the preview. Cancel and reopen it to use fresh data. The operation commits through the same event log as the desktop and widget. No schema migration is required.
 

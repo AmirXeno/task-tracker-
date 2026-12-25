@@ -37,8 +37,35 @@
     routines = $state(false),
     states = $state<string[]>([]),
     chosen = $state<string[]>([]);
-  let fallback = $state(30),
-    rest = $state<number[]>([]),
+  const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const defaults = {
+    strategy: "balanced",
+    horizon: 7,
+    utilization: 80,
+    reduction: 25,
+    maxMajor: 3,
+    minimum: 30,
+    warn: 3,
+    split: true,
+    rest: [5],
+    reduced: [0, 2, 4],
+    fallback: 30,
+  };
+  const key = "questhud.schedule.v2";
+  function preferences(): typeof defaults {
+    try {
+      return { ...defaults, ...JSON.parse(localStorage.getItem(key) || "{}") };
+    } catch {
+      return defaults;
+    }
+  }
+  const initial = preferences();
+  let prefs = $state(initial);
+  let fallback = $state(initial.fallback),
+    rest = $state<number[]>([...initial.rest]),
+    bulkLimit = $state<number | undefined>(),
+    planned = $state<Row[]>([]),
+    fingerprint = $state(""),
     limits = $state<Record<string, number>>({});
   let mode = $state(""),
     draft = $state<Row[]>([]),
@@ -124,23 +151,60 @@
       });
     } else void suggest();
   }
+  function settings() {
+    return {
+      ...$state.snapshot(prefs),
+      fallback,
+      rest: $state.snapshot(rest),
+      limits: $state.snapshot(limits),
+    };
+  }
+  function toggle(m: Row, checked: boolean) {
+    for (const x of draft)
+      if (x === m || (mode === "Smart" && x.id === m.id)) x.enabled = checked;
+  }
   async function suggest() {
+    const input = settings();
+    error = "";
+    if (
+      [
+        input.horizon,
+        input.utilization,
+        input.reduction,
+        input.minimum,
+        input.maxMajor,
+        input.warn,
+        input.fallback,
+        ...Object.values(input.limits).filter((x) => x != null),
+      ].some((x) => !Number.isInteger(x)) ||
+      Object.values(input.limits).some((x) => x < 0 || x > 1440)
+    ) {
+      error = "Enter whole numbers and limits between 0 and 1440 minutes.";
+      return;
+    }
     busy = true;
     error = "";
     try {
       const r = await request({
         cmd: "suggest",
         ids: picked.map((x) => x.id),
-        fallback,
-        rest: $state.snapshot(rest),
-        limits: $state.snapshot(limits),
+        ...input,
       });
       if (r.rev !== revision || r.today !== today)
         throw Error("State changed. Cancel and preview again.");
+      planned = r.days;
+      fingerprint = JSON.stringify(input);
+      try {
+        const { limits: temporary, ...stored } = input;
+        localStorage.setItem(key, JSON.stringify(stored));
+      } catch {
+        notice = "Preferences could not be saved on this device.";
+      }
       draft = r.proposal.moves.map((x: Row) => ({ ...x, enabled: true }));
       excluded = r.proposal.excluded;
     } catch (e) {
       draft = [];
+      fingerprint = "";
       error = String(e);
     } finally {
       busy = false;
@@ -162,6 +226,9 @@
     if (!mode) return "";
     if (revision !== model.rev || data.rev !== revision)
       return "Plan changed. Cancel and preview again.";
+    if (mode === "Smart" && JSON.stringify(settings()) !== fingerprint)
+      return "Settings changed. Recalculate before applying.";
+    if (selected.length > 500) return "Apply up to 500 moves at once.";
     const targets = new Set<string>();
     for (const m of selected) {
       if (
@@ -180,13 +247,25 @@
         return "Destination occupied. Choose a different day.";
       targets.add(key);
       if (mode === "Smart") {
-        const d = data.days.find((d: Row) => d.day === m.day);
+        const d = planned.find((d: Row) => d.day === m.day);
         if (
-          !d ||
-          d.off ||
-          rest.includes(d.dow) ||
-          d.booked + change(d.day) > (d.capacity ?? limits[d.day] ?? 0)
+          m.parts > 1 &&
+          selected
+            .filter((x) => x.id === m.id)
+            .reduce((n, x) => n + Number(x.minutes), 0) !==
+            remaining(find(m.id))
         )
+          return "Split parts must add up to the remaining estimate.";
+        if (
+          d &&
+          d.major +
+            selected.filter(
+              (x) => x.day === m.day && (x.major || x.minutes >= 60),
+            ).length >
+            prefs.maxMajor
+        )
+          return "Major task limit exceeded.";
+        if (!d || d.off || rest.includes(d.dow) || change(d.day) > d.budget)
           return "Check days off and available minutes. Recalculate to try again.";
       }
     }
@@ -223,32 +302,153 @@
       <button disabled={busy} onclick={() => (mode = "")}>Cancel</button>
     </div>
     {#if mode === "Smart"}
-      <p>
-        Today through the next seven days. Set temporary limits in minutes for
-        days without a capacity. Blank days stay free.
-      </p>
-      <div class="inline wrap">
-        {#each ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as day, i}<label
-            class="inline"
-          >
-            <input type="checkbox" bind:group={rest} value={i} /> Skip {day}
-          </label>{/each}
-      </div>
-      <div class="loads">
-        {#each data.days as d}
-          <div class:off={d.off || rest.includes(d.dow)}>
-            <small>{d.day}</small><strong>
-              {d.booked} → {d.booked + change(d.day)} min
-            </strong>
-            {#if d.off || rest.includes(d.dow)}Free day{:else if d.capacity != null}Limit
-              {d.capacity}{:else}<input
-                aria-label={"Limit " + d.day}
+      <fieldset disabled={busy} class="preferences">
+        <legend>Smart Schedule v2</legend>
+        <div class="choices">
+          <label>
+            Strategy<select bind:value={prefs.strategy}>
+              <option value="balanced">Balanced</option>
+              <option value="asap">ASAP</option>
+              <option value="deadline">Deadline-driven</option>
+            </select>
+          </label>
+          <label>
+            Days incl. today<input
+              type="number"
+              min="1"
+              max="90"
+              bind:value={prefs.horizon}
+            />
+          </label>
+          <label>
+            Use capacity (%)<input
+              type="number"
+              min="1"
+              max="100"
+              bind:value={prefs.utilization}
+            />
+          </label>
+          <label>
+            Major tasks / day<input
+              type="number"
+              min="1"
+              max="50"
+              bind:value={prefs.maxMajor}
+            />
+          </label>
+          <label>
+            Reduce by (%)<input
+              type="number"
+              min="0"
+              max="100"
+              bind:value={prefs.reduction}
+            />
+          </label>
+          <label>
+            Warn after moves<input
+              type="number"
+              min="1"
+              max="100"
+              bind:value={prefs.warn}
+            />
+          </label>
+          <label>
+            Minimum part (min)<input
+              type="number"
+              min="1"
+              max="1440"
+              bind:value={prefs.minimum}
+            />
+          </label>
+          <label>
+            <input type="checkbox" bind:checked={prefs.split} /> Split if needed
+          </label>
+        </div>
+        <small>
+          {prefs.strategy === "balanced"
+            ? "Prefer the lowest projected load."
+            : prefs.strategy === "deadline"
+              ? "Earliest deadlines first."
+              : "Priority first, then earliest fit."} Reserve {100 -
+            prefs.utilization}% for interruptions. Major tasks require at least
+          60 minutes. Splits move together.
+        </small>
+        <div class="inline wrap">
+          <b>Days off</b>
+          {#each weekdays as day, i}<label>
+              <input type="checkbox" bind:group={rest} value={i} /> Skip {day}
+            </label>{/each}
+        </div>
+        <div class="inline wrap">
+          <b>Reduced</b>
+          {#each weekdays as day, i}<label>
+              <input type="checkbox" bind:group={prefs.reduced} value={i} />
+              {day}
+            </label>{/each}
+        </div>
+        <small>
+          Temporary limits are total minutes before buffers. Blank days stay
+          free. Today is capped at the time left until your tracking day ends.
+        </small>
+        {#if planned.some((d) => d.capacity == null && !d.off && !rest.includes(d.dow))}
+          <div class="inline wrap">
+            <label>
+              Fill blank days (minutes)
+              <input
                 type="number"
-                placeholder="Limit"
                 min="0"
                 max="1440"
-                bind:value={limits[d.day]}
-              />{/if}
+                placeholder="Total"
+                bind:value={bulkLimit}
+              />
+            </label>
+            <button
+              disabled={bulkLimit == null ||
+                !Number.isInteger(bulkLimit) ||
+                bulkLimit < 0 ||
+                bulkLimit > 1440}
+              onclick={() => {
+                for (const d of planned)
+                  if (
+                    d.capacity == null &&
+                    !d.off &&
+                    !rest.includes(d.dow) &&
+                    limits[d.day] == null
+                  )
+                    limits[d.day] = Number(bulkLimit);
+                void suggest();
+              }}
+            >
+              Fill &amp; recalculate
+            </button>
+          </div>
+          {#if !planned.some((d) => d.budget > 0)}
+            <p class="notice">
+              No room yet. Enter total daily limits above existing bookings plus
+              the reserve, or choose more days. For recurring limits, set
+              weekday capacity in Settings.
+            </p>
+          {/if}
+        {/if}
+      </fieldset>
+      <div class="loads">
+        {#each planned as d}
+          <div class:off={d.off || rest.includes(d.dow)}>
+            <small>{weekdays[d.dow]} · {d.day}</small>
+            <strong>{d.booked} → {d.booked + change(d.day)} min</strong>
+            {#if d.off || rest.includes(d.dow)}Free day{:else}
+              <small>Room {d.budget} min · {d.major} major booked</small>
+              {#if d.capacity != null}Limit {d.capacity}{:else}
+                <input
+                  aria-label={"Limit " + d.day}
+                  type="number"
+                  placeholder="Limit"
+                  min="0"
+                  max="1440"
+                  bind:value={limits[d.day]}
+                />
+              {/if}
+            {/if}
           </div>
         {/each}
       </div>
@@ -293,7 +493,8 @@
         <input
           type="checkbox"
           aria-label={"Move " + item?.title + " " + m.source}
-          bind:checked={m.enabled}
+          checked={m.enabled}
+          onchange={(e) => toggle(m, e.currentTarget.checked)}
         />
         <div>
           <b dir="auto">{item?.title}</b><small>
@@ -302,6 +503,19 @@
               .map((a: Row) => a.day + " · " + a.minutes + "m")
               .join(", ") || "No appointment"}
             {item?.estimated ? " · Estimated" : ""}
+            {#if m.why}
+              <span class="why">
+                {m.parts > 1
+                  ? "Part " + m.part + "/" + m.parts + " · "
+                  : ""}{m.why}
+              </span>
+              {#if item?.due}<span class:late={m.day > item.due}>
+                  Due {item.due}{m.day > item.due ? " · Late" : ""}
+                </span>{/if}
+              {#if m.warning}<strong class="late">
+                  · Postponed on {item?.postponements} days. Check scope.
+                </strong>{/if}
+            {/if}
           </small>
         </div>
         <input
@@ -433,6 +647,9 @@
             {read("project:" + x.project).title || "No project"} · {x.priority ||
               "Normal"}
             {x.overdue ? " · Overdue " + x.due : ""}
+            {#if x.postponements >= prefs.warn}<strong class="late">
+                · Postponed on {x.postponements} days
+              </strong>{/if}
           </small>
         </div>
         <div>
@@ -473,6 +690,34 @@
 </section>
 
 <style>
+  .preferences {
+    min-width: 0;
+    border: 1px solid #8886;
+    border-radius: 12px;
+    display: grid;
+    gap: 12px;
+    padding: 16px;
+  }
+  .choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
+    gap: 12px;
+  }
+  .choices label {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+    font-size: 0.9em;
+  }
+  .why {
+    display: block;
+    margin: 5px 0;
+  }
+  .late {
+    color: var(--danger, #db7951);
+    font-weight: 600;
+  }
+
   .queue {
     grid-template-columns: minmax(0, 1fr);
     display: grid;

@@ -45,12 +45,32 @@ export async function checkUnfinished(p, widget, nav, restart) {
   await checkbox.check();
   if (!restart) {
     await p.getByText("Smart schedule", { exact: true }).click();
+    await p.getByLabel("Skip Fri").uncheck();
+    await p.getByText("Recalculate", { exact: true }).click();
     await p.getByLabel("Limit " + days[1].day).fill("90");
     await p.getByText("Recalculate", { exact: true }).click();
     await p.getByLabel("New date").waitFor();
     assert.equal(
       await p.getByLabel("Minutes", { exact: true }).inputValue(),
       "45",
+    );
+    await p.getByLabel("Strategy").selectOption("deadline");
+    await p.getByLabel("Minimum part").fill("15");
+    for (const d of days.slice(1, 3))
+      await p.getByLabel("Limit " + d.day).fill("50");
+    await p.getByText("Recalculate", { exact: true }).click();
+    await p.getByText(/Part 2\/2/).waitFor();
+    assert.equal(await p.getByLabel("New date").count(), 2);
+    await p
+      .getByLabel(/Move نمونه/)
+      .first()
+      .uncheck();
+    assert.equal(
+      await p
+        .getByLabel(/Move نمونه/)
+        .last()
+        .isChecked(),
+      false,
     );
     await p.getByText("Cancel", { exact: true }).click();
     assert.equal(

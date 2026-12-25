@@ -34,7 +34,7 @@ for (const restart of [false, true]) {
   let browser, p, widget;
   const errors = [];
   try {
-    for (let i = 0; i < 80; i++) {
+    for (let i = 0; i < 180; i++) {
       if (child.exitCode !== null)
         throw Error("Application exited " + child.exitCode);
       await wait(250);
@@ -62,7 +62,7 @@ for (const restart of [false, true]) {
           browser.contexts().flatMap((c) => c.pages().map((p) => p.url())),
       );
     for (let w of [p, widget]) {
-      w.setDefaultTimeout(5000);
+      w.setDefaultTimeout(process.env.CI ? 15000 : 5000);
       w.on("pageerror", (e) => {
         errors.push(e.message);
         console.log(e.message);
