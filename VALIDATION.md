@@ -49,3 +49,7 @@ The isolated publisher test uses an ephemeral identity and simulated GitHub resp
 GitHub-hosted isolated signing replaces the historical local publisher. The scheduler uses existing allocation rows with no schema change. Unit tests cover due-date ordering, buffer and rest limits, splits, repeat warnings, rollback and historical retention. Run both native suites on disposable profiles and check the public signature after publishing. A live-profile upgrade is deliberately separate.
 
 The hosted Windows runner refused WebView2 test connections even with the runtime present. CI uses the isolated Svelte and Rust scheduling test instead. Run npx playwright install chromium --only-shell followed by node tests/smart-ui.mjs after building debug. Full widget and restart verification requires an interactive desktop.
+
+### Release verification, 25 December 2026
+
+[Run 51701591615](https://github.com/AmirXeno/task-tracker-/actions/runs/51701591615) built v0.4.0 from 65f16d5, signed it in the main-only environment, published both assets and compared both downloads. The native public-release test verified the downloaded signature. The hosted Svelte and Rust integration test passed. Both local desktop suites passed on disposable profiles after narrowing the test selector to the status message. The main window and widget agreed after transfer and restart. Both v0.3.0 and v0.4.0 read the same two-part transfer on an isolated database copy with integrity checks passing. No in-place update or live data restore was performed.

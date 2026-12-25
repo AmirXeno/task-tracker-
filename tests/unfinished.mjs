@@ -80,7 +80,10 @@ export async function checkUnfinished(p, widget, nav, restart) {
     await p.getByText("Move dates", { exact: true }).click();
     await p.getByLabel("New date").fill(days[2].day);
     await p.getByText("Apply 1 moves", { exact: true }).click();
-    await p.getByText(/1 scheduled/).waitFor();
+    await p
+      .getByRole("status")
+      .filter({ hasText: "1 scheduled. Check Planning" })
+      .waitFor();
   }
   const key = "a:" + days[2].day + ":" + id;
   assert.equal((await snapshot()).rows[key].minutes, 45);
