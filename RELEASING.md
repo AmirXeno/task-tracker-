@@ -23,22 +23,10 @@ If CARGO_TARGET_DIR is set, copy from its release subfolder. Confirm the test pr
 
 ## Automatic releases
 
-Merge a PR as AmirXeno into main with a higher stable X.Y.Z in all five files above. Use a merge commit or squash so the version change is visible against the first parent. A rebase where only an intermediate commit bumps the version will not trigger publishing. A plain push without an associated owner-merged PR is ineligible. Review all code and dependencies before merging. Anyone controlling the owner's GitHub account can authorize signed code.
+Update the five versions together and merge to main. Checks compare against the pre-push main SHA, including multi-commit pushes. Every main push with a higher stable version can publish, so restrict main writes and review workflow and dependency changes carefully.
 
-GitHub's read-only Windows job checks versions and runs the normal tests. Only a bump on main builds the custom-protocol executable and stores a candidate for 30 days. The local publisher checks successful push provenance, owner merge, pinned workflow, public key, versions and tag before signing. It downloads data only and never runs the downloaded executable. GitHub hosts the builds and must be trusted for their contents. The Windows signing identity stays on the PC. The publisher uses the existing GitHub CLI credentials for release writes.
+The read-only Windows job runs tests and builds the candidate. A separate Ubuntu job restricted to main in the production-release environment signs the same-run executable with QUESTHUD_ED25519_PKCS8 (base64 PKCS8 DER). It has no repository permissions, checks the embedded public identity and never checks out or runs project code. Only the final job has contents write access. It refuses duplicate or older versions, publishes both files and compares public downloads with the signed bytes. No workstation task is required.
 
-### Install and operate
+Keep the environment restricted to main, pin action SHAs, and retain the encrypted local recovery key. Never print the secret or add it to a file in the repository. To reprovision, pass the recovered identity via stdin to gh secret set in this environment from the trusted signing account. Keep the public key in the workflow and release.pub identical. Rotating the identity without a transition breaks existing clients.
 
-From a trusted checkout on the signing PC with Node, PowerShell, Windows Script Host and authenticated gh, run:
-
-~~~powershell
-./scripts/install-publisher.ps1
-Get-ScheduledTaskInfo 'QuestHUD signed releases'
-Get-Content "$HOME\.questhud-release\publisher\publisher.log" -Tail 10
-~~~
-
-Installation verifies the latest public assets against the local identity, copies the reviewed publisher outside the checkout and installs a hidden limited task every ten minutes while signed in. Reinstall after reviewing changes to the workflow or publisher. No local source checkout is pulled automatically. Keep the PC online or allow it to catch up within the retention window. Each poll considers the newest 100 artifacts and publishes at most one eligible version. Use node scripts/publish.mjs --preview to list candidates or --verify to check the latest public signature. Neither writes to GitHub.
-
-### Failures and rollback
-
-Disable-ScheduledTask -TaskName 'QuestHUD signed releases' pauses publishing. Enable-ScheduledTask resumes it. To remove the task, run Unregister-ScheduledTask -TaskName 'QuestHUD signed releases'. Keep the signing identity. Check the log, Actions run, owner, tag, assets and drafts before retrying. An ineligible successful candidate can block later versions. Inspect that artifact and remove it from Actions only if confirmed invalid. If an upload failed or verification failed, check public assets manually. Do not reuse a published version. Use the manual build procedure above for missed builds and see RECOVERY.md for app rollback.
+Check Actions for failed jobs. Retry a transient failure only after checking releases, tags and drafts. For an existing release verify the tag SHA and run check_public_release from its source. For a broken release follow RECOVERY.md and ship a higher version. Disable the workflow to pause publishing. The manual procedure above remains available. Do not run a second publisher.

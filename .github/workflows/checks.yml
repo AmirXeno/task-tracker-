@@ -6,18 +6,23 @@ on:
 permissions:
   contents: read
 jobs:
-  model-and-native:
+  checks:
     runs-on: windows-latest
     timeout-minutes: 45
+    outputs:
+      bump: ${{ steps.release.outputs.bump }}
+      version: ${{ steps.release.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
       - id: release
+        env:
+          PREVIOUS_MAIN: ${{ github.event.before }}
         run: node scripts/release-version.mjs
       - run: npm ci
       - run: npm test
@@ -26,10 +31,86 @@ jobs:
       - name: Build Windows update
         if: github.event_name == 'push' && steps.release.outputs.bump == 'true'
         run: cargo build --locked --manifest-path src-tauri/Cargo.toml --release --features custom-protocol
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'push' && steps.release.outputs.bump == 'true'
         with:
-          name: questhud-windows-v${{ steps.release.outputs.version }}
+          name: windows
           path: src-tauri/target/release/questhud-next.exe
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
+
+  sign:
+    needs: checks
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'AmirXeno/task-tracker-' && needs.checks.outputs.bump == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production-release
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows
+          path: candidate
+      - name: Sign immutable Windows candidate without running it
+        env:
+          SIGNING_KEY: ${{ secrets.QUESTHUD_ED25519_PKCS8 }}
+          VERSION: ${{ needs.checks.outputs.version }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs'), crypto = require('node:crypto')
+          const v = process.env.VERSION
+          if (!/^\d+\.\d+\.\d+$/.test(v)) throw Error('Invalid version')
+          const bytes = fs.readFileSync('candidate/questhud-next.exe')
+          if (bytes.length > 150*1024*1024 || bytes.readUInt16LE() !== 0x5a4d) throw Error('Invalid Windows file')
+          const hash = crypto.createHash('sha256').update(bytes).digest('hex')
+          const msg = Buffer.from('QuestHUD-Next/windows-x64/v'+v+'\n'+hash)
+          const key = crypto.createPrivateKey({key:Buffer.from(process.env.SIGNING_KEY,'base64'),type:'pkcs8',format:'der'})
+          const pub = crypto.createPublicKey(key)
+          if (pub.export({type:'spki',format:'der'}).subarray(-32).toString('base64') !== 'GkVZtxGXxnfnKrzn1BRFc2HWPqk4YWKsmdrTad4izXY=') throw Error('Unexpected identity')
+          const sig = crypto.sign(null,msg,key)
+          if (!crypto.verify(null,msg,pub,sig)) throw Error('Signature failed')
+          fs.mkdirSync('signed')
+          fs.writeFileSync('signed/QuestHUD-Next.exe',bytes)
+          fs.writeFileSync('signed/QuestHUD-Next.exe.sig',sig)
+          console.log(v,hash)
+          NODE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: signed
+          path: signed/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [checks, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency: questhud-production
+    env:
+      TAG: v${{ needs.checks.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: signed
+          path: signed
+      - name: Publish only a newer version and never overwrite a tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$latest" != "$TAG" && "$(printf '%s\n' "$latest" "$TAG" | sort -V | tail -1)" == "$TAG" ]]
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$TAG" <<< "$refs"; then echo "Tag exists"; exit 1; fi
+          gh release create "$TAG" signed/QuestHUD-Next.exe signed/QuestHUD-Next.exe.sig -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --generate-notes --title "QuestHUD Next $TAG for Windows x64"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Verify both public downloads against the verified signed pair
+        run: |
+          set -euo pipefail
+          for file in QuestHUD-Next.exe QuestHUD-Next.exe.sig; do
+            curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$file" -o "$file"
+            cmp "signed/$file" "$file"
+          done

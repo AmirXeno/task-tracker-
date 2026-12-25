@@ -26,7 +26,7 @@ export function version(read) {
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const current = version(file => readFileSync(file,'utf8'))
-  const previous = JSON.parse(execFileSync('git',['show','HEAD^1:package.json'])).version
+  const previous = JSON.parse(execFileSync('git',['show',(process.env.PREVIOUS_MAIN || 'HEAD^1')+':package.json'])).version
   const delta = compare(current, previous)
   if (delta < 0) throw Error('Version decreased')
   console.log(previous, '->', current)

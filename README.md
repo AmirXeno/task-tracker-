@@ -105,4 +105,4 @@ Rust owns IPC, window lifecycle and reminders in src-tauri/src/main.rs, SQLite a
 If the main window disappears, click the tray icon. For missing windows after a monitor change, quit and move only the two geometry JSON files to a safe location before reopening. On a database or startup error keep the entire profile and check available space, permissions and WebView2. Never reset a profile to repair a failed upgrade. If a change conflicts, keep your draft, compare the latest record and retry. Review Settings for sync failures. If rendering flashes, record the action, scaling, monitor, theme and whether the widget was visible. Keep using the legacy build until the issue is resolved.
 
 ## Publishing
-An owner-merged version bump on main triggers a Windows candidate build. The trusted Windows PC signs and publishes it automatically while signed in. See [release operations](RELEASING.md#automatic-releases) for requirements and recovery.
+GitHub Actions tests, builds, signs and verifies version bumps on main. See [release operations](RELEASING.md#automatic-releases).
