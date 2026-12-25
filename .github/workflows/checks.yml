@@ -28,6 +28,19 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Ensure Microsoft WebView2 Runtime for desktop tests
+        if: steps.release.outputs.bump == 'true'
+        run: |
+          $runtime = "C:\Program Files (x86)\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe"
+          if (!(Test-Path $runtime)) {
+            $setup = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $setup
+            $sig = Get-AuthenticodeSignature $setup
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'CN=Microsoft Corporation,') { throw 'Invalid WebView2 installer signature' }
+            $result = Start-Process -FilePath $setup -ArgumentList '/silent','/install' -WindowStyle Hidden -Wait -PassThru
+            if ($result.ExitCode -ne 0) { throw "WebView2 install failed $($result.ExitCode)" }
+          }
+          Get-Item $runtime -ErrorAction Stop | Select-Object FullName
       - name: Exercise packaged desktop on disposable profiles
         if: steps.release.outputs.bump == 'true'
         run: |

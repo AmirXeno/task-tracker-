@@ -63,6 +63,7 @@
   let prefs = $state(initial);
   let fallback = $state(initial.fallback),
     rest = $state<number[]>([...initial.rest]),
+    bulkLimit = $state<number | undefined>(),
     planned = $state<Row[]>([]),
     fingerprint = $state(""),
     limits = $state<Record<string, number>>({});
@@ -389,6 +390,46 @@
           Temporary limits are total minutes before buffers. Blank days stay
           free. Today is capped at the time left until your tracking day ends.
         </small>
+        {#if planned.some((d) => d.capacity == null && !d.off && !rest.includes(d.dow))}
+          <div class="inline wrap">
+            <label>
+              Fill blank days (minutes)
+              <input
+                type="number"
+                min="0"
+                max="1440"
+                placeholder="Total"
+                bind:value={bulkLimit}
+              />
+            </label>
+            <button
+              disabled={bulkLimit == null ||
+                !Number.isInteger(bulkLimit) ||
+                bulkLimit < 0 ||
+                bulkLimit > 1440}
+              onclick={() => {
+                for (const d of planned)
+                  if (
+                    d.capacity == null &&
+                    !d.off &&
+                    !rest.includes(d.dow) &&
+                    limits[d.day] == null
+                  )
+                    limits[d.day] = Number(bulkLimit);
+                void suggest();
+              }}
+            >
+              Fill &amp; recalculate
+            </button>
+          </div>
+          {#if !planned.some((d) => d.budget > 0)}
+            <p class="notice">
+              No room yet. Enter total daily limits above existing bookings plus
+              the reserve, or choose more days. For recurring limits, set
+              weekday capacity in Settings.
+            </p>
+          {/if}
+        {/if}
       </fieldset>
       <div class="loads">
         {#each planned as d}
