@@ -112,3 +112,116 @@ fn offline_owner_and_preview() -> Result<()> {
     std::fs::remove_dir_all(dir)?;
     Ok(())
 }
+
+#[test]
+fn smart_modes_and_limits() -> Result<()> {
+    let a = json!({"id":"a","minutes":60,"reason":"","slots":[],"postponements":3});
+    let b = json!({"id":"b","minutes":30,"due":"2026-01-01","reason":"","slots":[]});
+    let mut days = vec![
+        json!({"day":"2026-01-01","capacity":200,"booked":80,"dow":4}),
+        json!({"day":"2026-01-02","capacity":200,"dow":5}),
+    ];
+    let items = [a, b];
+    let mut opts = json!({"ids":["a","b"],"strategy":"balanced"});
+    let plan = unfinished::smart::plan(&items, &mut days, &opts)?;
+    assert_eq!(plan["moves"][0]["day"], "2026-01-02");
+    assert_eq!(plan["moves"][0]["warning"], true);
+    assert_eq!(plan["moves"][1]["day"], "2026-01-01");
+    opts["strategy"] = json!("asap");
+    assert_eq!(
+        unfinished::smart::plan(&items, &mut days, &opts)?["moves"][0]["day"],
+        "2026-01-01"
+    );
+    opts["strategy"] = json!("deadline");
+    assert_eq!(
+        unfinished::smart::plan(&items, &mut days, &opts)?["moves"][0]["id"],
+        "b"
+    );
+    opts["rest"] = json!([5]);
+    opts["reduced"] = json!([4]);
+    days[0]["remainingToday"] = json!(20);
+    let p = unfinished::smart::plan(&items, &mut days, &opts)?;
+    assert_eq!(days[0]["budget"], 20);
+    assert_eq!(days[0]["target"], 120);
+    assert_eq!(days[1]["budget"], 0);
+    assert_eq!(p["moves"], json!([]));
+    days[0]["major"] = json!(3);
+    days[0]["booked"] = json!(0);
+    days[0]["remainingToday"] = json!(200);
+    let p = unfinished::smart::plan(&items, &mut days, &opts)?;
+    assert_eq!(p["moves"].as_array().unwrap().len(), 1);
+    assert_eq!(p["moves"][0]["id"], "b");
+    Ok(())
+}
+#[test]
+fn smart_splits_are_complete_or_excluded() -> Result<()> {
+    let task =
+        json!({"id":"a","minutes":95,"reason":"","slots":[{"key":"a:old:a"}],"due":"2026-01-02"});
+    let mut days = vec![
+        json!({"day":"2026-01-01","capacity":80}),
+        json!({"day":"2026-01-02","capacity":60}),
+        json!({"day":"2026-01-03","capacity":150}),
+    ];
+    let mut opts = json!({"ids":["a"],"strategy":"balanced"});
+    let items = [task];
+    let p = unfinished::smart::plan(&items, &mut days, &opts)?;
+    let parts = p["moves"].as_array().unwrap();
+    assert_eq!(parts.len(), 2);
+    assert_eq!(
+        parts
+            .iter()
+            .map(|x| x["minutes"].as_i64().unwrap())
+            .sum::<i64>(),
+        95
+    );
+    assert!(parts.iter().all(|x| x["minutes"].as_i64().unwrap() >= 30));
+    assert_eq!(parts[0]["sources"], json!(["a:old:a"]));
+    assert_eq!(parts[1]["sources"], json!([]));
+    opts["split"] = json!(false);
+    assert_eq!(
+        unfinished::smart::plan(&items, &mut days, &opts)?["moves"][0]["day"],
+        "2026-01-03"
+    );
+    days[2]["off"] = json!(true);
+    assert_eq!(
+        unfinished::smart::plan(&items, &mut days, &opts)?["moves"],
+        json!([])
+    );
+    opts["split"] = json!(true);
+    opts["minimum"] = json!(50);
+    assert_eq!(
+        unfinished::smart::plan(&items, &mut days, &opts)?["moves"],
+        json!([])
+    );
+    Ok(())
+}
+#[test]
+fn split_transfer_keeps_old_history() -> Result<()> {
+    let mut c = mem();
+    let at = now();
+    let today = domain::day(at, 4);
+    let d = domain::date(&today)?;
+    let old = (d - Days::new(1)).to_string();
+    let next = (d + Days::new(1)).to_string();
+    task(&mut c, "one")?;
+    go(
+        &mut c,
+        json!({"type":"allocate","id":"one","day":old,"minutes":100}),
+        at,
+    )?;
+    let src = format!("a:{old}:one");
+    go(
+        &mut c,
+        json!({"type":"transfer","today":today,"moves":[
+        {"id":"one","day":today,"minutes":50,"sources":[src]},
+        {"id":"one","day":next,"minutes":50,"sources":[]}
+        ]}),
+        at,
+    )?;
+    let rows = snapshot(&c)?.rows;
+    assert_eq!(rows[&src]["removed"], true);
+    assert_eq!(rows[&format!("a:{today}:one")]["minutes"], 50);
+    assert_eq!(rows[&format!("a:{next}:one")]["minutes"], 50);
+    assert_eq!(unfinished::work(&rows, &today, 30)[0]["postponements"], 1);
+    Ok(())
+}

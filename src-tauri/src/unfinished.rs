@@ -3,7 +3,9 @@ use crate::{
     store::*,
 };
 use anyhow::{ensure, Context, Result};
-use chrono::{Datelike, Days};
+use chrono::{Datelike, Days, Local, TimeZone};
+#[path = "smart.rs"]
+pub(crate) mod smart;
 use serde::Deserialize;
 use serde_json::{json, Value as V};
 use std::collections::{BTreeMap, HashSet};
@@ -117,11 +119,18 @@ pub fn transfer(e: &mut Edit, today: &str, moves: Vec<Move>) -> Result<()> {
 pub fn work(rows: &Rows, today: &str, default: i64) -> Vec<V> {
     let mut dates: BTreeMap<&str, BTreeMap<&str, &str>> = BTreeMap::new();
     let mut slots: BTreeMap<&str, Vec<V>> = BTreeMap::new();
+    let mut postponed: BTreeMap<&str, HashSet<&str>> = BTreeMap::new();
     let mut spent: BTreeMap<&str, i64> = BTreeMap::new();
     for (key, v) in rows {
         let id = s(&v["task"]);
         let d = s(&v["day"]);
         if key.starts_with("a:") && v["suppressed"] != true {
+            if v["removed"] == true && !s(&v["rescheduledOn"]).is_empty() {
+                postponed
+                    .entry(id)
+                    .or_default()
+                    .insert(s(&v["rescheduledOn"]));
+            }
             if active(v) {
                 slots
                     .entry(id)
@@ -200,7 +209,7 @@ pub fn work(rows: &Rows, today: &str, default: i64) -> Vec<V> {
         } else {
             ""
         };
-        items.push(json!({"id":id,"title":t["title"],"project":t["project"],"priority":t["priority"],"due":due,"overdue":overdue,"history":history,"latest":last,"routine":routine(t),"next":next,"slots":plans,"logged":logged/60000,"minutes":if left>0{left}else{default},"estimated":left<=0,"reason":reason,"timer":timer}));
+        items.push(json!({"postponements":postponed.get(id).map_or(0,HashSet::len),"id":id,"title":t["title"],"project":t["project"],"priority":t["priority"],"due":due,"overdue":overdue,"history":history,"latest":last,"routine":routine(t),"next":next,"slots":plans,"logged":logged/60000,"minutes":if left>0{left}else{default},"estimated":left<=0,"reason":reason,"timer":timer}));
     }
     items.sort_by_key(|t| {
         (
@@ -248,6 +257,22 @@ pub fn calendar(
             .values()
             .any(|o| active(o) && s(&o["start"]) <= ds.as_str() && ds.as_str() <= s(&o["end"]));
         let mut booked = 0;
+        let mut major = 0;
+        let mut remaining = 1440;
+        if n == 0 {
+            let hour = prefs["boundary"].as_i64().unwrap_or(4).clamp(0, 23) as u32;
+            let tomorrow = d.succ_opt().context("Tracking date overflow")?;
+            let end = tomorrow
+                .and_hms_opt(hour, 0, 0)
+                .context("Invalid boundary")?;
+            remaining = (0..=180)
+                .find_map(|m| {
+                    Local
+                        .from_local_datetime(&(end + chrono::Duration::minutes(m)))
+                        .earliest()
+                })
+                .map_or(0, |t| ((t.timestamp_millis() - at) / 60000).clamp(0, 1440));
+        }
         let mut appointments = vec![];
         for a in edit
             .list(&format!("a:{ds}:"))?
@@ -259,12 +284,15 @@ pub fn calendar(
             if !active(&t) || t.is_null() {
                 continue;
             }
+            if a["minutes"].as_i64().unwrap_or(0) >= 60 {
+                major += 1
+            }
             booked += a["minutes"].as_i64().unwrap_or(0);
             if details {
                 appointments.push(json!({"id":id,"title":t["title"],"minutes":a["minutes"],"done":!t["done"].is_null(),"routine":routine(&t)}));
             }
         }
-        days.push(json!({"day":ds,"dow":dow,"booked":booked,"off":holiday,"capacity":prefs["availability"][dow].as_f64().map(|h|(h*60.).round() as i64),"tasks":appointments}));
+        days.push(json!({"major":major,"remainingToday":remaining,"day":ds,"dow":dow,"booked":booked,"off":holiday,"capacity":prefs["availability"][dow].as_f64().map(|h|(h*60.).round() as i64),"tasks":appointments}));
     }
     Ok(days)
 }
