@@ -22,7 +22,7 @@ jobs:
           node-version: '26'
       - id: release
         env:
-          PREVIOUS_MAIN: ${{ github.event.before }}
+          PREVIOUS_MAIN: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: node scripts/release-version.mjs
       - run: npm ci
       - run: npm test
